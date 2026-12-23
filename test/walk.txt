@@ -1,0 +1,16 @@
+1 press 7
+@wall press 5
+@finder press 4
+@meet press 4
+@wall press 5
+@finder cam 0
+2 cam 1
+@finder press 4
+@meet press 5
+@finder press 7
+@wall press 4
+@view press 6
+.5 press 5
+@view press 5
+@wall press 14
+.3 press 14

@@ -106,4 +106,12 @@ void show_look(Page *pg, const Photo *ph, const Pieces *ps, int found, int tick)
 enum { POSE_IN, POSE_STAND, POSE_VERDICT, POSE_OUT };
 void show_cast(Page *pg, const Photo *ph, const Casting *c, int i, int pose, int tick);   /* audition i; i == CASTING: this one */
 void show_meet(Page *pg, const Photo *ph, const Figure *f, int step, int tick);  /* 0 nobody's name yet .. 7 all of it */
+/* the table, the photo and the tools, for scenes.c */
+void show_table(Page *pg, int left, int right);
+void show_photo(Page *pg, const Photo *ph);
+void show_spot(const Photo *ph, float u, float v, float *x, float *y);           /* photo dots -> where they lie on the page */
+void show_seg(Page *pg, float ax, float ay, float bx, float by, float w, int col);
+void show_dashes(Page *pg, const Photo *ph, const Piece *c, int tick, float w, int col);
+void show_scissors(Page *pg, float tipx, float tipy, float rot, float open);
+float show_shrink(int font, const char *t, float size, float w);                 /* the size at which t fits in w */
 #endif

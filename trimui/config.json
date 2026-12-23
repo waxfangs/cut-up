@@ -1,0 +1,6 @@
+{
+    "label": "Cut-Up",
+    "icon": "icon.png",
+    "launch": "launch.sh",
+    "description": "A photo, cut to pieces and rearranged into somebody"
+}

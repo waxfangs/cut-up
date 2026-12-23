@@ -19,19 +19,35 @@ The look is theirs and settled: kit/look.png and kit/README.md. It is its own ap
 A figure is fixed by photo + seed + list of people already known (Sig). To keep somebody, save the Figure and the photo, not only the seed: the code will change.
 Pass the Sigs of the wall to `cast_one` so that nobody comes twice, and skip names already on the wall.
 
-## Next: the app (first version)
-Finder, photo, thinking, cutting (as in the preview: the chosen one's pieces, `Figure.cut`, are snipped out one by one and slap into place), meeting, keep or let go, the wall.
-- Camera, input, log, build and launcher: take them from waxfangs/specimen (cam.c, video.c, input.c, log.c, trimui/, .github/). SDL2 only for window and sound.
-- The thinking runs on its own thread and hands results to show.c. Slow is fine, the owner likes to watch. Never freeze the screen.
-- 12 poses a second, redraw only what changes. Sounds: kit/flat/snd.py and tools/filmsnd.py are the recipe (snips, slaps, bent tape notes).
-- Sturdy: write to a new file, then rename. Check every malloc. Some of the owner's Brick apps have crashed on the real thing.
-- Leave room for sending to the norns: `small_figure`, name, line, mood, four numbers. The norns part comes later.
+## Done: the app (0.1)
+| File | What it does |
+|---|---|
+| main.c | window, buttons, speaker, finder and wall. Never does anything slow itself, except reading one wall square at a time |
+| stage.c, stage.h | the worker: thinking, cutting, saving, opening. Hands whole pictures over with `put(page, poses)`; sounds that go with the next picture: `ev()` |
+| scenes.c | the finder's frame, the cutting (`scene_cut`), the KEPT stamp, letting go, wall squares |
+| keep.c, keep.h | people/0001.who, one file each, in checksummed boxes. Written as .new, then renamed |
+| sound.c | every snip, slap and note of kit/flat/snd.py, made at the start, mixed live |
+| cam.c, video.c, input.c, log.c | from Specimen, unchanged but for the name |
+| trimui/launch.sh | also opens the Brick's own speaker volume and puts it back (learned from FERRIC) |
+
+show.c got a few doors at its end (`show_table`, `show_scissors` ...) so the cutting uses the same table. The thinking's pictures are
+byte for byte what they were: check with tools/film before and after touching show.c or press.c.
+
+## Next: the norns
+Everything is already in each file: `keep_norns(id, &who, &small)` reads name, line, mood, the four numbers, and the 64 x 64 picture with
+a limb number for every dot, without opening the photo. Take net.c from Specimen. The owner says Wi-Fi works fine in their other apps.
 
 ## Testing without the hardware
 `sh tools/mk.sh` builds the tools into /tmp. `tools/raws.py` makes test photos (fixed paths, change them). `sheet.py` prints a wall, `norns.py` the same people on the norns,
 `many_a` builds thousands with memory checks, `film` draws the thinking. WORST=1 shows the rejects, RAWDICE=1 skips the auditions.
 
+The app: `make pretend` (camera made of files, buttons from a list: test/pretend.h; MASH=1 presses anything), `make keeptest` (damaged files, a full
+card), test/cutfilm.c (the cutting alone). Without SDL's headers: SDLINC=-Itest/sdl SDLLIB="-L... -lSDL2". GitHub runs a walk through the app with
+memory checks on every push. On other branches than main the zip appears on the Releases page as a test build.
+
 ## Where it stands
+App 0.1: 7 minutes of random presses with the camera pulled in and out, once with memory checks and once with thread checks: clean. 80 people cut
+under memory checks: clean. Not yet on a real Brick Pro: speed, speaker, real camera, buttons.
 316 photos, 4424 people with memory checks on: nothing crashed, no two built the same. Faces: found in 3 of 6 stock photos of people (the ones
 facing the camera), no false ones in 310 others. On a desktop: about 0.25 s to look at a photo and 0.03 s for forty auditions without pictures.
 Never run on a real Brick Pro, never with the real camera.

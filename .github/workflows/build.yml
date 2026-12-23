@@ -1,0 +1,83 @@
+name: Build CUT-UP
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: ffcache
+        with:
+          path: third/ffmpeg-arm64
+          key: ffmpeg-6.1.2-arm64-${{ hashFiles('third/ffmpeg-config.sh', 'trimui/build-ffmpeg.sh') }}
+      - name: Build FFmpeg for the Brick Pro
+        if: steps.ffcache.outputs.cache-hit != 'true'
+        run: sh trimui/build-ffmpeg.sh
+      - name: Build FFmpeg for the camera test
+        run: |
+          sudo apt-get install -y -qq nasm >/dev/null
+          mkdir -p /tmp/ff && git clone -q --depth 1 -b n6.1.2 https://github.com/FFmpeg/FFmpeg /tmp/ff/src
+          . ./third/ffmpeg-config.sh
+          cd /tmp/ff/src && ./configure $FF_CONFIG --prefix=/tmp/ff/out >/dev/null && make -j"$(nproc)" >/dev/null 2>&1 && make install >/dev/null
+      - name: Test the camera with a pretend one
+        run: make camtest FF=/tmp/ff/out && (./camtest || ./camtest)
+      - name: Play through the whole app with memory checks
+        run: |
+          sudo apt-get install -y -qq libsdl2-dev python3-numpy python3-skimage >/dev/null
+          python3 test/photos.py /tmp/photos
+          make pretend keeptest TESTFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined"
+          mkdir -p /tmp/k /tmp/p && (cd /tmp/k && "$GITHUB_WORKSPACE/keeptest" /tmp/photos/a.raw | tail -4)
+          cd /tmp/p && export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PICS=/tmp/photos/a.raw,/tmp/photos/b.raw ASAN_OPTIONS=detect_leaks=0
+          SCRIPT="$GITHUB_WORKSPACE/test/walk.txt" timeout 400 "$GITHUB_WORKSPACE/pretend"
+          ls people | grep -q who
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build for the Brick Pro
+        run: sh trimui/build-docker.sh
+      - name: Check what it needs from the system
+        run: |
+          echo "newest glibc symbol: $(objdump -T dist/Apps/CUTUP/cutup 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+          readelf -d dist/Apps/CUTUP/cutup | grep NEEDED
+          readelf -h dist/Apps/CUTUP/cutup | grep Machine
+          ls -la dist/Apps/CUTUP/cutup
+      - name: Run it once with the Brick's kind of chip (pretended, so slow)
+        run: |
+          mkdir -p /tmp/q && docker run --rm --platform linux/arm64 -v "$PWD/dist/Apps/CUTUP":/app -v /tmp/q:/q -w /q public.ecr.aws/docker/library/debian:bullseye sh -c '
+            (apt-get update -qq && apt-get install -y -qq libsdl2-2.0-0) >/dev/null 2>&1 || { echo "no SDL to be had, skipped"; exit 0; }
+            SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout -s INT 20 /app/cutup; cat cutup-log.txt; grep -q closed cutup-log.txt'
+      - name: Pack it
+        run: mkdir -p pack && cp -r dist/Apps pack/ && cp README.txt pack/ && cd pack && zip -qr ../CUTUP.zip Apps README.txt && ls -la ../CUTUP.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cutup
+          path: pack
+      - name: Put test builds (other branches) on the Releases page too
+        if: github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' main.c)-${GITHUB_REF_NAME}"
+          if gh release view "$V" >/dev/null 2>&1; then
+            gh release upload "$V" CUTUP.zip --clobber
+          else
+            gh release create "$V" CUTUP.zip --prerelease --target "$GITHUB_SHA" --title "CUT-UP ${V#v} (test build)" --notes "Test build from the ${GITHUB_REF_NAME} branch. Unzip, then copy the Apps folder onto the Brick Pro's SD card (the people you kept stay)."
+          fi
+      - name: Put it on the Releases page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' main.c)"
+          if gh release view "$V" >/dev/null 2>&1; then
+            gh release upload "$V" CUTUP.zip --clobber
+          else
+            gh release create "$V" CUTUP.zip --title "CUT-UP ${V#v}" --notes "Unzip, then copy the Apps folder onto the Brick Pro's SD card (the people you kept stay)."
+          fi

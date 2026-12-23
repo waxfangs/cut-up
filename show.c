@@ -62,3 +62,12 @@ void show_meet(Page *pg, const Photo *ph, const Figure *f, int step, int tick) {
     press_text(pg, 1, f->line, 594, Y + 46, shrink(1, f->line, 32, 400), lo, 0); if (step < 5) return; for (int i = 0; i < 4; i++) { char d[4]; snprintf(d, 4, "%d", f->stat[i]); press_text(pg, 0, d, 594 + i * 103, 606, 100, lo, 0); press_text(pg, 1, STAT_NAME[i], 595 + i * 103, 634, 20, hi, 0); } if (step < 6) return;
     area(pg, 594, 654, 986, 654, 986, 658, 594, 658, lo); press_text(pg, 0, "A  KEEP", 594, 712, 44, hi, 0); press_text(pg, 0, "B  LET GO", 790, 712, 44, lo, 0);
 }
+
+/* ---- the same table, photo and tools, lent to scenes.c ---- (nothing here changes how the thinking looks) */
+void show_table(Page *pg, int left, int right) { table(pg, left, right); }
+void show_photo(Page *pg, const Photo *ph) { photo_paper(pg, ph, 1); }
+void show_spot(const Photo *ph, float u, float v, float *x, float *y) { spot(ph, u, v, x, y); }
+void show_seg(Page *pg, float ax, float ay, float bx, float by, float w, int col) { seg(pg, ax, ay, bx, by, w, col); }
+void show_dashes(Page *pg, const Photo *ph, const Piece *c, int tick, float w, int col) { dashes(pg, ph, c, 1, tick * 4.f, w, col); }
+void show_scissors(Page *pg, float tipx, float tipy, float rot, float open) { scissors(pg, tipx - 124 * sinf(rot), tipy + 124 * cosf(rot), rot, open); }
+float show_shrink(int font, const char *t, float size, float w) { return shrink(font, t, size, w); }

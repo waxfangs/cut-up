@@ -1,3 +1,11 @@
 *.o
 __pycache__/
 *.raw
+/cutup
+/pretend
+/camtest
+/keeptest
+dist/
+pack/
+third/ffmpeg-arm64/
+*-log.txt
