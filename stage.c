@@ -91,7 +91,7 @@ static int think(void) {
 }
 static int keep_them(void) {
     chapter("keeping"); if (!have) return 0; static uint8_t tile[TW * TH * 3]; scene_tile(tile, &ph, &cur); kept = keep_save(&cur, &ph, tile); if (!kept) { scene_kept(&pg, 1); return 0; }
-    nlog("  kept as %d", kept); scene_kept(&pg, 0); return 1;
+    cur_id = kept; nlog("  kept as %d", kept); scene_kept(&pg, 0); return 1;
 }
 
 static void work(int j, int id) {
@@ -99,7 +99,7 @@ static void work(int j, int id) {
     if (j == JOB_THINK) { sound_bed(1); s = think() ? SAY_MEET : SAY_FAILED; sound_bed(0); }
     else if (j == JOB_KEEP) s = keep_them() ? SAY_KEPT : SAY_NOTKEPT;
     else if (j == JOB_LETGO) { chapter("letting go"); int ok = have; if (ok && id) ok = keep_let_go(id); if (ok) scene_gone(&pg, &ph, &cur, cur.seed + (uint32_t)time(0)); have = 0; s = ok ? SAY_GONE : SAY_FAILED; }
-    else if (j == JOB_VIEW) { chapter("opening"); int sure = id < 0; if (sure) id = -id; if (!(sure && have && cur_id == id)) { photo_free(&ph); have = keep_load(id, &cur, &ph); cur_id = id; ev(S_SLAP, 0); } if (have) { NEW; scene_view(&pg, &ph, &cur, sure); put(&pg, 1); s = SAY_VIEW; } else { nlog("  %d can't be read", id); s = SAY_CANTREAD; } }
+    else if (j == JOB_VIEW) { chapter("opening"); int sure = id < 0; if (sure) id = -id; if (!(have && cur_id == id)) { photo_free(&ph); have = keep_load(id, &cur, &ph); cur_id = id; ev(S_SLAP, 0); } if (have) { NEW; scene_view(&pg, &ph, &cur, sure); put(&pg, 1); s = SAY_VIEW; } else { nlog("  %d can't be read", id); s = SAY_CANTREAD; } }
     doing = "nothing"; pthread_mutex_lock(&mu); said = s; busy = 0; pthread_mutex_unlock(&mu);
 }
 static void *worker(void *a) {

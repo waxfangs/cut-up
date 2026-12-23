@@ -21,7 +21,7 @@
 #include "sound.h"
 #include "log.h"
 
-#define VERSION "0.1"
+#define VERSION "0.2"
 #define CW 960
 #define CH 720
 #define RATE 44100
@@ -29,7 +29,7 @@
 enum { FINDER, STORY, MEET, WALL, VIEW };
 static int mode = FINDER, goal;             /* goal: what we're waiting for from the stage */
 static volatile sig_atomic_t stop;
-static double T, leave_at = -100, sure_at = -100;
+static double T, leave_at = -100, sure_at = -100, met_at = -100;
 static Page page, still, out; static uint32_t *argb; static int dirty = 1;
 static uint8_t *best; static int taking, have_live; static double best_sharp, taking_at, last_pic;
 static int sel, view_id, tick; static uint32_t visit;
@@ -37,7 +37,7 @@ static int sel, view_id, tick; static uint32_t visit;
 static void on_signal(int s) { (void)s; stop = 1; }
 /* the worst happened: write down where, so it can be mended */
 static void on_crash(int s) {
-    static const char a[] = "\n*** CUT-UP fell over while: "; const char *d = stage_doing(); void *bt[40]; int f = open("crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0644), n = backtrace(bt, 40); char sig[16] = " (signal 00)\n"; sig[9] = '0' + s / 10 % 10; sig[10] = '0' + s % 10;
+    static const char a[] = "\n*** CUT-UP " VERSION " fell over while: "; const char *d = stage_doing(); void *bt[40]; int f = open("crash.txt", O_WRONLY | O_CREAT | O_APPEND, 0644), n = backtrace(bt, 40); char sig[16] = " (signal 00)\n"; sig[9] = '0' + s / 10 % 10; sig[10] = '0' + s % 10;
     for (int k = 0; k < 2; k++) { int o = k ? 2 : f; if (o < 0) continue; if (write(o, a, sizeof a - 1) < 0 || write(o, d, strlen(d)) < 0 || write(o, sig, 13) < 0) continue; backtrace_symbols_fd(bt, n, o); }
     if (f >= 0) fsync(f);
     signal(s, SIG_DFL); raise(s);
@@ -46,7 +46,11 @@ static void on_crash(int s) {
 /* ---- the speaker ---- opened the way FERRIC does it, known to work on the Brick Pro */
 static SDL_AudioDeviceID dev; static double dev_try = -100; static char dev_cards[600]; static int dev_lost;
 static void speak(void *u, Uint8 *o, int n) { (void)u; sound_mix((int16_t *)o, n / 4); }
-static void cards(char *o, size_t n) { FILE *f = fopen("/proc/asound/cards", "r"); size_t k = f ? fread(o, 1, n - 1, f) : 0; o[k] = 0; if (f) fclose(f); }
+static void cards(char *o, size_t n) {      /* only the ones that can play: a camera's microphone coming and going mustn't interrupt the sound */
+    FILE *f = fopen("/proc/asound/cards", "r"); char l[200], p[64]; int c; size_t k = 0; o[0] = 0; if (!f) return;
+    while (fgets(l, sizeof l, f)) { if (sscanf(l, " %d [", &c) != 1 || !strchr(l, '[')) continue; snprintf(p, sizeof p, "/proc/asound/card%d/pcm0p", c); if (access(p, F_OK)) continue; size_t m = strlen(l); if (k + m >= n) break; memcpy(o + k, l, m + 1); k += m; }
+    fclose(f);
+}
 static int open_dev(const char *card) {
     SDL_AudioSpec w, h; memset(&w, 0, sizeof w); w.freq = RATE; w.format = AUDIO_S16SYS; w.channels = 2; w.samples = 1024; w.callback = speak; char d[80] = "";
     if (card) { snprintf(d, sizeof d, "plughw:CARD=%s,DEV=0", card); setenv("AUDIODEV", d, 1); }
@@ -82,7 +86,7 @@ static void finder(void) {
         finder_live(&page, p, CW, CH); dirty = 1;
         if (taking) { double s = sharp(p); if (taking == 1 || s > best_sharp) best_sharp = s, memcpy(best, p, CW * CH * 4); taking++; } }
     if (taking > 1 && T - taking_at > .45) { taking = 0; nlog("photo for No. %04d", keep_next()); stage_photo(best, CW, CH); mode = STORY; goal = JOB_THINK; stage_job(JOB_THINK, 0); }
-    else if (taking == 1 && T - taking_at > 3) taking = 0;
+    else if (taking == 1 && T - taking_at > 3) taking = 0, visit++;
 }
 static void to_finder(void) { mode = FINDER; visit++; have_live = 0; last_pic = T; dirty = 1; taking = 0; }
 
@@ -113,11 +117,13 @@ static void buttons(void) {
     int p[B_COUNT]; for (int b = 0; b < B_COUNT; b++) { p[b] = 0; while (in_pressed(b)) p[b]++; }
     if (p[B_MENU] || (in_held(B_L2) && in_held(B_R2) && (p[B_L2] || p[B_R2]))) { if (T - leave_at < 3) stop = 1; leave_at = T; dirty = 1; }
     if (mode == FINDER) {
-        if (p[B_A] && have_live && !taking) { taking = 1; taking_at = T; sound_play(S_CLICK, 0); }
+        if (p[B_A] && have_live && !taking) { taking = 1; taking_at = T; sound_play(S_CLICK, 0); finder_hold(&page); dirty = 1; }
+        else if (p[B_A] && !taking) sound_play(S_THUD, 2);      /* no camera, no photo */
         else if (p[B_Y] && !taking) { sound_play(S_SNIP, 0); to_wall(keep_count() - 1); }
     } else if (mode == STORY) { if (p[B_X] && goal == JOB_THINK) stage_hurry(); }
     else if (stage_busy()) return;
     else if (mode == MEET) {
+        if (T - met_at < .4) return;            /* a press meant for the picture before must not send anybody away */
         if (p[B_A]) { mode = STORY; goal = JOB_KEEP; stage_job(JOB_KEEP, 0); }
         else if (p[B_B]) { mode = STORY; goal = JOB_LETGO; stage_job(JOB_LETGO, 0); }
     } else if (mode == WALL) {
@@ -145,7 +151,7 @@ static void next(void) {
     if (mode != STORY && mode != VIEW) return;
     if (!goal || stage_busy()) return;
     int s = stage_said(), g = goal; goal = 0; if (stage_picture(page.px)) dirty = 1;
-    if (s == SAY_MEET || s == SAY_NOTKEPT) { mode = MEET; for (int b = 0; b < B_COUNT; b++) while (in_pressed(b)) ; }     /* presses from before they were introduced don't count */
+    if (s == SAY_MEET || s == SAY_NOTKEPT) { mode = MEET; met_at = T; for (int b = 0; b < B_COUNT; b++) while (in_pressed(b)) ; }     /* presses from before they were introduced don't count */
     else if (s == SAY_KEPT) to_wall(keep_place(stage_kept()));
     else if (s == SAY_GONE && view_id && g == JOB_LETGO && keep_place(view_id) < 0) { view_id = 0; to_wall(sel); }
     else if (s == SAY_VIEW) mode = VIEW;

@@ -32,6 +32,7 @@ int  scene_gone(Page *pg, const Photo *ph, const Figure *f, uint32_t seed);
 void scene_view(Page *pg, const Photo *ph, const Figure *f, int sure);
 void scene_tile(uint8_t *tile, const Photo *ph, const Figure *f);
 void finder_still(Page *pg, int live, int number, int kept, uint32_t seed, const char *big, const char *small);
+void finder_hold(Page *pg);                             /* the button was heard */
 void finder_live(Page *pg, const uint8_t *rgba, int w, int h);
 void wall_strip(Page *pg, int sel, int count);
 void wall_mark(Page *pg, int slot, int tick);

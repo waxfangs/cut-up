@@ -127,10 +127,11 @@ void finder_still(Page *pg, int live, int number, int kept, uint32_t seed, const
     turned_text(pg, "CUT-UP", 154, 744, 164, -1.5708f, C_PAPER, 1);
     scrap(pg, QX, QY, 4, C_BLACK, C_PAPER, 7);
     if (!live) { press_text(pg, 0, big, 602, 340, show_shrink(0, big, 128, 660), C_PAPER, 1); press_text(pg, 1, small, 602, 396, show_shrink(1, small, 32, 660), C_OCHRE, 1); }
-    char s[40]; Rng r; rng_seed(&r, seed); press_text(pg, 0, live ? DRY[rng_i(&r, 10)] : "NOTHING AT ALL.", 215, 728, 62, C_BLACK, 0);
+    char s[40]; Rng r; rng_seed(&r, seed); const char *dry = live ? DRY[rng_i(&r, 10)] : "NOTHING AT ALL."; press_text(pg, 0, dry, 215, 728, show_shrink(0, dry, 62, 385), C_BLACK, 0);
     snprintf(s, sizeof s, "No. %04d", number); press_text(pg, 1, s, 950, 692, 26, C_BLACK, 2); if (live) press_text(pg, 1, "A  TAKE IT", 950, 728, 26, C_RED, 2);
     if (kept) snprintf(s, sizeof s, "%d kept", kept); else snprintf(s, sizeof s, "Nobody kept yet"); press_text(pg, 1, s, 798, 692, 26, C_BLACK, 2); press_text(pg, 1, "Y  THE WALL", 798, 728, 26, C_RED, 2);
 }
+void finder_hold(Page *pg) { const float X[4] = {196, 612, 612, 194}, Y[4] = {664, 656, 748, 748}; scrap(pg, X, Y, 4, C_PAPER, C_NONE, 0); press_text(pg, 0, "HOLD STILL.", 215, 728, 62, C_RED, 0); }
 void finder_live(Page *pg, const uint8_t *rgba, int w, int h) {
     if (!hole) { hole = malloc(SW * SH); if (!hole) return; press_cover(hole, SW, SH, QX, QY, 4); }
     const float k = w / 778.f, a = -.0142f; const int c = (int)(cosf(a) * k * 65536), s = (int)(sinf(a) * k * 65536); (void)h;
