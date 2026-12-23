@@ -9,3 +9,4 @@ dist/
 pack/
 third/ffmpeg-arm64/
 *-log.txt
+photos/

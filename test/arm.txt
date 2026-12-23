@@ -1,0 +1,6 @@
+@finder press 4
+@meet press 4
+@wall press 4
+@view press 5
+@wall press 14
+.3 press 14
