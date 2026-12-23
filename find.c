@@ -164,7 +164,7 @@ static void the_thing(Ctx *c) {
 static int by_score(const void *a, const void *b) { float d = ((const Piece *)b)->score - ((const Piece *)a)->score; return d > 0 ? 1 : d < 0 ? -1 : 0; }
 
 void find_pieces(const Photo *ph, Pieces *out) {
-    out->n = 0; Ctx c; memset(&c, 0, sizeof c); c.ph = ph; c.out = out; c.k = MAX(ph->w, ph->h) / (float)N0; c.w = MIN(N0, (int)(ph->w / c.k)); c.h = MIN(N0, (int)(ph->h / c.k)); int w = c.w, h = c.h, n = w * h;
+    out->n = out->nface = 0; Ctx c; memset(&c, 0, sizeof c); c.ph = ph; c.out = out; c.k = MAX(ph->w, ph->h) / (float)N0; c.w = MIN(N0, (int)(ph->w / c.k)); c.h = MIN(N0, (int)(ph->h / c.k)); int w = c.w, h = c.h, n = w * h;
     float *mem = malloc(n * 8 * sizeof(float)); uint8_t *mb = malloc(n * 2); int *mi = malloc(n * 2 * sizeof(int)); if (!mem || !mb || !mi || w < 40 || h < 40) { free(mem); free(mb); free(mi); return; }
     c.L = mem; c.A = mem + n; c.B = mem + 2 * n; c.gx = mem + 3 * n; c.gy = mem + 4 * n; c.gm = mem + 5 * n; c.t1 = mem + 6 * n; c.t2 = mem + 7 * n; c.mask = mb; c.seen = mb + n; c.lab = mi; c.stack = mi + n;
     float lin[256]; for (int i = 0; i < 256; i++) lin[i] = powf(i / 255.f, 2.2f);
@@ -175,5 +175,5 @@ void find_pieces(const Photo *ph, Pieces *out) {
     memset(c.gx, 0, n * 3 * sizeof(float)); int hist[512] = {0}; for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) { int i = y * w + x; float b = -1; for (int q = 0; q < 3; q++) { const float *I = ch[q] + i; float k = q ? 1.8f : 1, gx = k * (I[1] - I[-1] + .5f * (I[1 - w] - I[-1 - w] + I[1 + w] - I[-1 + w])), gy = k * (I[w] - I[-w] + .5f * (I[w - 1] - I[-w - 1] + I[w + 1] - I[-w + 1])), m = gx * gx + gy * gy; if (m > b) b = m, c.gx[i] = gx, c.gy[i] = gy; } c.gm[i] = sqrtf(b); hist[MIN(511, (int)(c.gm[i] * 400))]++; }
     int s = 0, t = 0; for (; t < 511 && s < n * .93f; t++) s += hist[t]; float nm = MAX(t / 400.f, .035f); for (int i = 0; i < n; i++) c.gm[i] = MIN(1, c.gm[i] / nm);
     rounds(&c); the_thing(&c); patches(&c); against(&c);
-    qsort(out->p, out->n, sizeof(Piece), by_score); free(mem); free(mb); free(mi);
+    qsort(out->p, out->n, sizeof(Piece), by_score); if (out->n > MAXPIECE - 20) out->n = MAXPIECE - 20; find_faces(ph, out); free(mem); free(mb); free(mi);
 }

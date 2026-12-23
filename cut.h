@@ -26,7 +26,7 @@ void photo_free(Photo *p);
 
 /* ---- pieces ---- */
 #define MAXPT 48
-enum { K_ROUND, K_LONG, K_SLAB, K_ODD, K_THING, K_PATCH, K_KINDS };
+enum { K_ROUND, K_LONG, K_SLAB, K_ODD, K_THING, K_PATCH, K_EYE, K_MOUTH, K_NOSE, K_FACE, K_KINDS };
 typedef struct {
     int kind, n;
     float x[MAXPT], y[MAXPT];               /* the cut, in photo dots */
@@ -38,8 +38,9 @@ typedef struct {
     uint64_t bits[48];                      /* 64 x 48 stamp of it, to compare pieces */
 } Piece;
 #define MAXPIECE 96
-typedef struct { Piece p[MAXPIECE]; int n; } Pieces;
+typedef struct { Piece p[MAXPIECE]; int n, nface; } Pieces;
 void find_pieces(const Photo *ph, Pieces *out);
+void find_faces(const Photo *ph, Pieces *out);         /* adds to what's there */
 int  piece_from_poly(const Photo *ph, const float *x, const float *y, int n, Piece *out);   /* blind scissors */
 
 /* ---- a figure: a pile of flat paper ---- */
@@ -63,11 +64,27 @@ typedef struct {
     float px[G_N], py[G_N];                 /* where each group turns */
     Piece cut[MAXCUT]; int ncut;
     float x0, y0, x1, y1;
+    struct { float x, y, r; int open; } eye[24]; int neye;   /* for the norns, which can't draw small eyes by itself */
     int plan, mood, bg, eyes, heads, legs;
     uint32_t seed;
-    char name[48], line[80];
+    char name[48], line[96];
     int stat[4];                            /* nerve, volume, manners, weight */
 } Figure;
+/* what the judge thinks of somebody */
+enum { V_YES, V_APART, V_FACELESS, V_THIN, V_LUMP, V_NOPHOTO, V_INVISIBLE, V_CROWDED, V_SEEN, V_N };
+const char *verdict_words(int why, int i);
+typedef struct { uint64_t mask[4]; uint8_t plan, bg, hue[2]; } Sig;      /* a 16 x 16 outline to tell people apart */
+typedef struct { float score, photo; int why; Sig sig; } Verdict;
+float sig_alike(const Sig *a, const Sig *b);                             /* 0..1 */
+Verdict judge(const Figure *f, const Photo *ph, const Sig *known, int nknown);
+/* the norns' picture: 64 x 64, 0..15, 255 = nothing there; grp says which limb a dot belongs to */
+typedef struct { uint8_t v[64 * 64], grp[64 * 64]; int w, h; } Small;
+void small_figure(Small *o, const Figure *f, const Photo *ph, int H);
+/* one audition: call with i = 0, 1, 2 ... CASTING-1. Keeps the best so far in best. */
+#define CASTING 40
+typedef struct { Figure now, best; Verdict vnow, vbest; int nbest; } Casting;
+void cast_one(Casting *c, int i, const Photo *ph, const Pieces *ps, uint32_t seed, const Sig *known, int nknown);
+
 void figure_make(Figure *f, const Photo *ph, const Pieces *ps, uint32_t seed);
 void name_figure(Figure *f, const Photo *ph, Rng *r);
 extern const char *PLAN_NAME[]; extern const char *MOOD_NAME[]; extern const char *STAT_NAME[4];
@@ -75,6 +92,18 @@ extern const char *PLAN_NAME[]; extern const char *MOOD_NAME[]; extern const cha
 
 /* ---- the press ---- */
 typedef struct { int w, h; uint8_t *px; } Page;         /* RGB */
+void press_cover(uint8_t *m, int bw, int bh, const float *x, const float *y, int n);      /* sets m */
+void press_rim(uint8_t *m, int bw, int bh, const float *x, const float *y, int n, float r); /* adds to m */
 void press_block(Page *pg, const float *x, const float *y, int n, int col);
+float press_text(Page *pg, int font, const char *t, float x, float y, float size, int col, int align);
+void press_part1(Page *pg, const Part *p, const Photo *ph, float x, float y, float s);
 void press_figure(Page *pg, const Figure *f, const Photo *ph, float x, float y, float s);
+
+/* ---- the pictures of thinking ---- 1024 x 768, all of it real: these are the pieces and people it is considering */
+void show_paper(Page *pg);                                                       /* clean paper; keep a copy, it's the slowest bit */
+void show_print(Page *pg, const Photo *ph, float done);                          /* 0..1: the photo goes through the press */
+void show_look(Page *pg, const Photo *ph, const Pieces *ps, int found, int tick);   /* the first `found` pieces, the last one being cut */
+enum { POSE_IN, POSE_STAND, POSE_VERDICT, POSE_OUT };
+void show_cast(Page *pg, const Photo *ph, const Casting *c, int i, int pose, int tick);   /* audition i; i == CASTING: this one */
+void show_meet(Page *pg, const Photo *ph, const Figure *f, int step, int tick);  /* 0 nobody's name yet .. 7 all of it */
 #endif

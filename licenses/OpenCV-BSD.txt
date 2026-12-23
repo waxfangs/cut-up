@@ -1,0 +1,7 @@
+facetab.h holds the numbers of OpenCV's lbpcascade_frontalface, distributed by the OpenCV project under the
+3-clause BSD license (opencv.org). Copyright (C) the OpenCV contributors. All rights reserved.
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+copyright notice, this list of conditions and the following disclaimer are kept, and that the names of the copyright
+holders and contributors are not used to endorse products derived from this software without permission.
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND; THE COPYRIGHT HOLDERS AND CONTRIBUTORS ARE NOT
+LIABLE FOR ANY DAMAGES ARISING FROM ITS USE.
