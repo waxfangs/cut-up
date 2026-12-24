@@ -82,7 +82,7 @@ typedef struct { uint8_t v[64 * 64], grp[64 * 64]; int w, h; } Small;
 void small_figure(Small *o, const Figure *f, const Photo *ph, int H);
 /* one audition: call with i = 0, 1, 2 ... CASTING-1. Keeps the best so far in best. */
 #define CASTING 40
-typedef struct { Figure now, best; Verdict vnow, vbest; int nbest; } Casting;
+typedef struct { Figure now, best; Verdict vnow, vbest; int nbest, of; } Casting;     /* of: how many are shown ("2 OF 3"); 0: all of them */
 void cast_one(Casting *c, int i, const Photo *ph, const Pieces *ps, uint32_t seed, const Sig *known, int nknown);
 
 void figure_make(Figure *f, const Photo *ph, const Pieces *ps, uint32_t seed);

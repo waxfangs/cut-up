@@ -14,7 +14,7 @@
 #define MIN(a,b) ((a)<(b)?(a):(b))
 
 Page clean;
-static Page pg, front; static int fresh;
+static Page pg, front, ahead[3]; static int fresh;
 static uint8_t *shot; static int shot_w, shot_h;        /* the photo as it was taken */
 static Photo ph; static Figure cur; static Casting cs; static Pieces ps;
 static int have, cur_id;                                /* somebody is on the stage */
@@ -45,10 +45,17 @@ static void chapter(const char *s) { doing = s; hurry = 0; nlog("  %s", s); }
 #define NEW memcpy(pg.px, clean.px, SW * SH * 3)
 #define PUT(n) do { if (put(&pg, n)) return 0; } while (0)
 
-/* ---- the thinking: the same order and timing as tools/film.c ---- */
+/* ---- the thinking: as in tools/film.c, but only three auditions are shown ---- */
 static atomic_int found;
 static void *finding(void *a) { (void)a; find_pieces(&ph, &ps); found = 1; return 0; }
 static int meet(void) { for (int s = 0; s <= 6; s++) { NEW; show_meet(&pg, &ph, &cur, s, s); ev(s ? s == 5 ? S_NUM : S_LAND : S_THUD, s); PUT(5); } return 1; }
+
+/* the winner and the two best others who look like somebody else, in any order */
+static void finalists(const Verdict *v, int best, uint32_t seed, int *o) {
+    int n = 1; o[0] = best;
+    for (float same = .5f; n < 3; same += .1f) while (n < 3) { int b = -1; for (int i = 0; i < CASTING; i++) { int ok = b < 0 || v[i].score > v[b].score; for (int j = 0; j < n; j++) if (o[j] == i || (same < 1.05f && sig_alike(&v[i].sig, &v[o[j]].sig) > same)) ok = 0; if (ok) b = i; } if (b < 0 || (v[b].score < .55f && same < 1.05f)) break; o[n++] = b; }
+    Rng r; rng_seed(&r, seed + 5); for (int i = 2; i > 0; i--) { int j = rng_i(&r, i + 1), t = o[i]; o[i] = o[j]; o[j] = t; }
+}
 
 static int think(void) {
     double t0 = now(); chapter("printing"); have = 0; photo_free(&ph); if (!shot || !photo_make(&ph, shot, shot_w, shot_h)) { nlog("no memory for the photo"); return 0; }
@@ -73,13 +80,17 @@ static int think(void) {
     PUT(6);
 
     chapter("auditions"); int nk; const Sig *known = keep_sigs(&nk); uint32_t seed = (uint32_t)time(0) * 2654435761u ^ ph.seed ^ (uint32_t)(now() * 1e6); seed &= 0x3ffffff;
-    for (int i = 0; i < CASTING; i++) {
-        cast_one(&cs, i, &ph, &ps, seed, known, nk); if (leave) return 0;
-        if (hurried()) continue;                /* everyone is still heard, only not shown */
-        int slow = i < 6, mid = i < 14; ev(slow ? S_SLAP : S_TICK, i); NEW; show_cast(&pg, &ph, &cs, i, POSE_IN, tick++); PUT(1);
-        if (mid) { NEW; show_cast(&pg, &ph, &cs, i, POSE_STAND, tick++); PUT(slow ? 5 : 1); }
-        if (i < 26 || i % 2) { if (slow) ev(S_NUM, i); NEW; show_cast(&pg, &ph, &cs, i, POSE_VERDICT, tick++); PUT(slow ? 7 : mid ? 4 : 1); }
-        if (slow) { ev(S_WHOOSH, i); NEW; show_cast(&pg, &ph, &cs, i, POSE_OUT, tick++); PUT(1); } }
+    static Figure one[CASTING]; static Verdict vd[CASTING]; double t1 = now();      /* forty are tried behind the curtain, so somebody good is always among them */
+    for (int i = 0; i < CASTING; i++) { cast_one(&cs, i, &ph, &ps, seed, known, nk); one[i] = cs.now; vd[i] = cs.vnow; if (leave) return 0; }
+    int last[3]; finalists(vd, cs.nbest, seed, last); nlog("  tried %d in %.1f s, showing %d %d %d", CASTING, now() - t1, last[0] + 1, last[1] + 1, last[2] + 1);
+    cs.of = 3;      /* only three step forward. Quick pictures are drawn ahead, while a slow one is being looked at */
+    #define POSE(p, k, pose) do { memcpy((p)->px, clean.px, SW * SH * 3); cs.now = one[last[k]]; cs.vnow = vd[last[k]]; show_cast(p, &ph, &cs, k, pose, tick++); } while (0)
+    POSE(&ahead[1], 0, POSE_IN); POSE(&ahead[2], 0, POSE_STAND);
+    for (int k = 0; k < 3 && !hurried(); k++) {
+        ev(S_SLAP, k); if (put(&ahead[1], 1) || put(&ahead[2], 9)) return 0;
+        POSE(&pg, k, POSE_VERDICT); ev(S_NUM, k); PUT(14);
+        POSE(&ahead[0], k, POSE_OUT); if (k < 2) { POSE(&ahead[1], k + 1, POSE_IN); POSE(&ahead[2], k + 1, POSE_STAND); }
+        ev(S_WHOOSH, k); if (put(&ahead[0], 1)) return 0; }
     Rng r; rng_seed(&r, seed + 99); for (int i = 0; i < 60 && keep_known(cs.best.name); i++) name_figure(&cs.best, &ph, &r);     /* two people, two names */
     cur = cs.best; have = 1; nlog("  %s: %s (audition %d, seed %u, %d cuts, %d parts)", cur.name, cur.line, cs.nbest + 1, cur.seed, cur.ncut, cur.n);
     if (!hurried()) { ev(S_STAMP, 0); for (int i = 0; i < 16; i++) { NEW; show_cast(&pg, &ph, &cs, CASTING, i ? POSE_STAND : POSE_IN, tick++); PUT(1); } }
@@ -108,7 +119,7 @@ static void *worker(void *a) {
 
 static int page(Page *p) { *p = (Page){SW, SH, malloc(SW * SH * 3)}; return p->px != 0; }
 int stage_start(void) {
-    if (!page(&clean) || !page(&pg) || !page(&front)) return 0;
+    if (!page(&clean) || !page(&pg) || !page(&front) || !page(&ahead[0]) || !page(&ahead[1]) || !page(&ahead[2])) return 0;
     show_paper(&clean); if (!scene_start()) return 0;
     pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 8 << 20); up = pthread_create(&th, &at, worker, 0) == 0; pthread_attr_destroy(&at); return up;
 }

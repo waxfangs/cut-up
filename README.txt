@@ -1,6 +1,6 @@
 CUT-UP, for the TrimUI Brick Pro and a USB camera
 
-Take a photo. The Brick prints it in cheap ink, looks for good pieces, auditions forty people made of the
+Take a photo. The Brick prints it in cheap ink, looks for good pieces, calls in three people made of the
 scraps, cuts out the chosen one and introduces you. Keep them, or let them go.
 
 SET IT UP

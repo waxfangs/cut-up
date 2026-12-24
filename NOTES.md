@@ -19,7 +19,7 @@ The look is theirs and settled: kit/look.png and kit/README.md. It is its own ap
 A figure is fixed by photo + seed + list of people already known (Sig). To keep somebody, save the Figure and the photo, not only the seed: the code will change.
 Pass the Sigs of the wall to `cast_one` so that nobody comes twice, and skip names already on the wall.
 
-## Done: the app (0.2)
+## Done: the app (0.3)
 | File | What it does |
 |---|---|
 | main.c | window, buttons, speaker, finder and wall. Never does anything slow itself, except reading one wall square at a time |
@@ -46,6 +46,9 @@ card), test/cutfilm.c (the cutting alone). Without SDL's headers: SDLINC=-Itest/
 memory checks on every push. On other branches than main the zip appears on the Releases page as a test build.
 
 ## Where it stands
+0.3, after the owner's first go on the real Brick: showing all 40 auditions was too much and lagged. Still 40 are tried, unseen; three step forward
+(the winner and the two best who look different, `finalists` in stage.c). The printed photo is now drawn once and copied (`backdrop` in show.c).
+Don't go back to showing them all.
 0.2 was a tidy up: a camera's microphone no longer restarts the speaker, HOLD STILL on the press, late presses can't send anybody away,
 neighbours and STAY open without reading the card twice. Memory stays near 74 MB over 39 photos; a wall of 500 works.
 Tested (0.1 and again for 0.2): 7 minutes of random presses with the camera pulled in and out, once with memory checks and once with thread checks: clean. 80 people cut

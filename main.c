@@ -21,7 +21,7 @@
 #include "sound.h"
 #include "log.h"
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 #define CW 960
 #define CH 720
 #define RATE 44100

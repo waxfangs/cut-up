@@ -1,6 +1,7 @@
 /* CUT-UP - what you see while it thinks. Nothing here is acted: the outlines are the pieces it found, the people are the ones it tried */
 #include "cut.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #define MIN(a,b) ((a)<(b)?(a):(b))
@@ -15,11 +16,19 @@ void show_paper(Page *pg) { Rng r; rng_seed(&r, 3); for (int j = 0; j < pg->w * 
 static void spot(const Photo *ph, float u, float v, float *x, float *y) { float k = PW / ph->w; u = (u - ph->w / 2.f) * k; v = (v - ph->h / 2.f) * k; *x = PX + u * cosf(PR) - v * sinf(PR); *y = PY + u * sinf(PR) + v * cosf(PR); }
 static void photo_paper(Page *pg, const Photo *ph, float done) {
     Part p; memset(&p, 0, sizeof p); p.n = 4; p.cut = 0; float U[4] = {0, ph->w, ph->w, 0}, V[4] = {0, 0, ph->h, ph->h}; for (int i = 0; i < 4; i++) spot(ph, U[i], V[i], &p.x[i], &p.y[i]); float k = ph->w / PW, c = cosf(PR) * k, s = sinf(PR) * k; p.m[0] = c; p.m[2] = s; p.m[1] = -s; p.m[3] = c; p.m[4] = ph->w / 2.f - c * PX - s * PY; p.m[5] = ph->h / 2.f + s * PX - c * PY;
-    p.lo = 0; p.hi = 1; p.gam = .72f; p.col = p.edge = C_PAPER; p.ew = 7; p.screen = S_DOT; p.sang = .52f; press_part1(pg, &p, ph, 0, 0, 1); if (done >= 1) return;
+    p.lo = 0; p.hi = 1; p.gam = .72f; p.col = p.edge = C_PAPER; p.ew = 7; p.screen = S_DOT; p.sang = .52f; if (done >= 1) { press_part1(pg, &p, ph, 0, 0, 1); return; }    /* else it lies there already */
     float line = done * ph->h; for (int y = 0; y < 560 && y < pg->h; y++) for (int x = 0; x < 600; x++) { float u = p.m[0] * x + p.m[2] * y + p.m[4], v = p.m[1] * x + p.m[3] * y + p.m[5]; if (u < 0 || v < line || u >= ph->w || v >= ph->h) continue; memcpy(pg->px + ((size_t)y * pg->w + x) * 3, ph->rgb + ((size_t)(int)v * ph->w + (int)u) * 3, 3); }
     if (done > 0) { float x[4], y[4], q = line / ph->h * ph->h; spot(ph, -30, q - 16, &x[0], &y[0]); spot(ph, ph->w + 30, q - 16, &x[1], &y[1]); spot(ph, ph->w + 30, q + 22, &x[2], &y[2]); spot(ph, -30, q + 22, &x[3], &y[3]); press_block(pg, x, y, 4, C_BLACK); }
 }
 static void table(Page *pg, int left, int right) { area(pg, -9, -9, 1033, -9, 1033, 777, -9, 777, left); area(pg, 596, -9, 1033, -9, 1033, 777, 566, 777, right); }
+/* The table with the whole printed photo on it is the same picture again and again, and by far the slowest thing to draw:
+ * it's printed once and then copied. pg must be plain paper, as always. */
+static void backdrop(Page *pg, const Photo *ph, int left, int right) {
+    static uint8_t *px[2]; static struct { const void *rgb; uint32_t seed; int w, h, left, right; } k[2]; static int turn; size_t n = (size_t)pg->w * pg->h * 3;
+    for (int i = 0; i < 2; i++) if (px[i] && k[i].rgb == ph->rgb && k[i].seed == ph->seed && k[i].w == pg->w && k[i].h == pg->h && k[i].left == left && k[i].right == right) { memcpy(pg->px, px[i], n); return; }
+    table(pg, left, right); photo_paper(pg, ph, 1); turn ^= 1; if (!px[turn] || k[turn].w * k[turn].h != pg->w * pg->h) { free(px[turn]); px[turn] = malloc(n); } if (!px[turn]) return;
+    memcpy(px[turn], pg->px, n); k[turn].rgb = ph->rgb; k[turn].seed = ph->seed; k[turn].w = pg->w; k[turn].h = pg->h; k[turn].left = left; k[turn].right = right;
+}
 static float shrink(int font, const char *t, float size, float w) { float a = press_text(0, font, t, 0, 0, size, -1, 0); return a > w ? size * w / a : size; }
 static void seg(Page *pg, float ax, float ay, float bx, float by, float w, int col) { float dx = bx - ax, dy = by - ay, l = hypotf(dx, dy) + 1e-4f; dx *= w / 2 / l; dy *= w / 2 / l; float x[4] = {ax - dy, bx - dy, bx + dy, ax + dy}, y[4] = {ay + dx, by + dx, by - dx, ay - dx}; Part p; memset(&p, 0, sizeof p); p.cut = -1; p.n = 4; p.edge = C_NONE; p.col = col; memcpy(p.x, x, sizeof x); memcpy(p.y, y, sizeof y); press_part1(pg, &p, 0, 0, 0, 1); }
 /* a dashed line that walks */
@@ -34,11 +43,11 @@ static void scissors(Page *pg, float x, float y, float rot, float open) {
         p.n = 40; for (int i = 0; i < 20; i++) { float t = i * 6.2832f / 19; p.x[i] = -29 * sg + 34 * cosf(t); p.y[i] = 98 + 44 * sinf(t); p.x[39 - i] = -29 * sg + 20 * cosf(t); p.y[39 - i] = 98 + 29 * sinf(t); } turned(&p, a, .8f, x, y); press_part1(pg, &p, 0, 0, 0, 1); }
     Part p; memset(&p, 0, sizeof p); p.cut = -1; p.col = C_PAPER; p.edge = C_NONE; p.n = 12; for (int i = 0; i < 12; i++) p.x[i] = 5 * cosf(i * .5236f), p.y[i] = 5 * sinf(i * .5236f); turned(&p, 0, 1, x, y); press_part1(pg, &p, 0, 0, 0, 1);
 }
-void show_print(Page *pg, const Photo *ph, float done) { table(pg, C_OCHRE, C_OCHRE); photo_paper(pg, ph, done); press_text(pg, 0, done <= 0 ? "HOLD STILL." : "PRINTING.", 36, 736, 104, C_BLACK, 0); }
+void show_print(Page *pg, const Photo *ph, float done) { backdrop(pg, ph, C_OCHRE, C_OCHRE); if (done < 1) photo_paper(pg, ph, done); press_text(pg, 0, done <= 0 ? "HOLD STILL." : "PRINTING.", 36, 736, 104, C_BLACK, 0); }
 
 static const char *KIND[K_KINDS] = {"SOMETHING ROUND", "SOMETHING LONG", "A GOOD SLAB", "AN ODD BIT", "THE THING ITSELF", "A SCRAP", "AN EYE", "A MOUTH", "A NOSE", "SOMEBODY"};
 void show_look(Page *pg, const Photo *ph, const Pieces *ps, int found, int tick) {
-    table(pg, C_OCHRE, C_PAPER); photo_paper(pg, ph, 1); found = MIN(found, ps->n); char s[48]; int from = MAX(0, found - 14);
+    backdrop(pg, ph, C_OCHRE, C_PAPER); found = MIN(found, ps->n); char s[48]; int from = MAX(0, found - 14);
     for (int i = from; i < found - 1; i++) dashes(pg, ph, &ps->p[i], 1, tick * 4.f, i > found - 5 ? 3.4f : 2.2f, i > found - 7 ? C_RED : C_PAPER);
     if (found > 0) { const Piece *c = &ps->p[found - 1]; dashes(pg, ph, c, 1, tick * 4.f, 4.6f, C_RED); float x, y, u, v; int k = (tick * 3) % c->n; spot(ph, c->x[k], c->y[k], &x, &y); spot(ph, c->x[(k + 1) % c->n], c->y[(k + 1) % c->n], &u, &v); float a = atan2f(v - y, u - x) + 1.5708f;
         /* the find itself, held up to the light */ static Figure f; memset(&f, 0, sizeof f); Part *p = &f.p[0]; f.n = 1; float bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9; for (int i = 0; i < c->n; i++) bx0 = MIN(bx0, c->x[i]), bx1 = MAX(bx1, c->x[i]), by0 = MIN(by0, c->y[i]), by1 = MAX(by1, c->y[i]); float z = MIN(330 / (bx1 - bx0 + 1), 330 / (by1 - by0 + 1)), mx = (bx0 + bx1) / 2, my = (by0 + by1) / 2; p->n = c->n; for (int i = 0; i < c->n; i++) p->x[i] = (c->x[i] - mx) * z, p->y[i] = (c->y[i] - my) * z; p->m[0] = p->m[3] = 1 / z; p->m[4] = mx; p->m[5] = my; static const int TI[] = {C_ICE, C_RED, C_OCHRE, C_ICE, C_OCHRE}; p->lo = c->lo; p->hi = c->hi; p->gam = c->gam; p->col = TI[found % 5]; p->edge = C_BLACK; p->ew = 3; p->offx = 5; p->offy = 4; p->sang = .52f; p->screen = S_DOT; press_part1(pg, p, ph, 806 + (found % 3 - 1) * 6, 300 + (found % 2) * 8, 1);
@@ -47,9 +56,9 @@ void show_look(Page *pg, const Photo *ph, const Pieces *ps, int found, int tick)
 }
 static void person(Page *pg, const Photo *ph, const Figure *f, float cx, float floor, float w, float h, float rot, float dx, float dy, float big) { static Figure g; g = *f; float s = MIN(MIN(w / (f->x1 - f->x0), h / (f->y1 - f->y0)), 1.1f) * big, mx = (f->x0 + f->x1) / 2; if (rot != 0) { float c = cosf(rot), q = sinf(rot); for (int i = 0; i < g.n; i++) { Part *p = &g.p[i]; for (int j = 0; j < p->n; j++) { float u = p->x[j] - mx, v = p->y[j] - f->y1; p->x[j] = mx + u * c - v * q; p->y[j] = f->y1 + u * q + v * c; } float a = p->m[0], b = p->m[1], d = p->m[2], e = p->m[3]; p->m[0] = a * c - d * q; p->m[2] = a * q + d * c; p->m[1] = b * c - e * q; p->m[3] = b * q + e * c; p->m[4] += a * mx + d * f->y1 - p->m[0] * mx - p->m[2] * f->y1; p->m[5] += b * mx + e * f->y1 - p->m[1] * mx - p->m[3] * f->y1; } } press_figure(pg, &g, ph, cx - mx * s + dx, floor - f->y1 * s + dy, s); }
 void show_cast(Page *pg, const Photo *ph, const Casting *c, int i, int pose, int tick) {
-    int done = i >= CASTING; const Figure *f = done ? &c->best : &c->now; const Verdict *v = &c->vnow; int left = f->bg == C_OCHRE ? C_RED : C_OCHRE; table(pg, left, f->bg); photo_paper(pg, ph, 1); for (int k = 0; k < f->ncut; k++) dashes(pg, ph, &f->cut[k], 1, tick * 4.f, 3.6f, left == C_RED ? C_OCHRE : C_RED);
+    int done = i >= CASTING; const Figure *f = done ? &c->best : &c->now; const Verdict *v = &c->vnow; int left = f->bg == C_OCHRE ? C_RED : C_OCHRE; backdrop(pg, ph, left, f->bg); for (int k = 0; k < f->ncut; k++) dashes(pg, ph, &f->cut[k], 1, tick * 4.f, 3.6f, left == C_RED ? C_OCHRE : C_RED);
     float rot = 0, dx = 0, dy = 0, big = 1; if (pose == POSE_IN) rot = i & 1 ? .09f : -.08f, big = 1.08f; if (pose == POSE_OUT) rot = i & 1 ? .9f : -.8f, dx = i & 1 ? 190 : -40, dy = 330; person(pg, ph, f, 802, 700, 370, 620, rot, dx, dy, big);
-    int ink = left == C_RED ? C_PAPER : C_BLACK; char s[64]; if (done) { press_text(pg, 0, "THIS ONE.", 36, 736, 132, ink, 0); return; } snprintf(s, sizeof s, "%d OF %d", i + 1, CASTING); press_text(pg, 1, s, 40, 612, 34, ink, 0);
+    int ink = left == C_RED ? C_PAPER : C_BLACK; char s[64]; if (done) { press_text(pg, 0, "THIS ONE.", 36, 736, 132, ink, 0); return; } snprintf(s, sizeof s, "%d OF %d", i + 1, c->of ? c->of : CASTING); press_text(pg, 1, s, 40, 612, 34, ink, 0);
     if (pose == POSE_VERDICT || pose == POSE_OUT) { const char *t = verdict_words(v->why, i + (f->seed >> 6)); press_text(pg, 0, t, 36, 736, shrink(0, t, 118, 520), left == C_RED ? C_PAPER : C_RED, 0); } else press_text(pg, 0, "NEXT.", 36, 736, 118, ink, 0);
 }
 /* a name in lines that fill the poster */
