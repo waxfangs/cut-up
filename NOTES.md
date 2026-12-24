@@ -70,6 +70,7 @@ memory checks on every push. On other branches than main the zip appears on the 
 `make alivefilm people-maker`: the stage alone as film and sound, with buttons from a list (test/alivefilm.c). FAST=1 with memory checks and a long random list is the best way to shake it.
 
 ## Where it stands
+0.5.1: a tidy up. X on the wall undoes a let go (`keep_bring_back`), Y on the wall goes straight to the stage, held D-pad runs along, CUT OUT remembers puppet or stickers.
 0.5: CUT OUT and better words. 160 puppet sheets and 64 sticker sheets checked, buttons mashed on the CUT screen with memory and thread checks. Never yet cut on a real Cricut.
 0.4: the stage. See above. A pose costs about 2 to 3 ms on a desktop, music under 1 % of one core.
 0.3, after the owner's first go on the real Brick: showing all 40 auditions was too much and lagged. Still 40 are tried, unseen; three step forward

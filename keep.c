@@ -115,3 +115,9 @@ int keep_let_go(int id) {
     for (nwho--; i < nwho; i++) who[i] = who[i + 1], sigs[i] = sigs[i + 1];
     return 1;
 }
+int keep_bring_back(int id) {
+    if (id < 1 || keep_place(id) >= 0) return 0;
+    char a[300], b[300]; path_of(a, sizeof a, id, "let-go/"); path_of(b, sizeof b, id, ""); Who w; if (!access(b, F_OK) || !read_head(a, &w)) return 0;
+    if (rename(a, b)) { nlog("wall: couldn't bring %d back: %s", id, strerror(errno)); return 0; }
+    w.id = id; if (!add_who(&w)) nlog("wall: no memory to show %d, but the file is back", id); return 1;
+}

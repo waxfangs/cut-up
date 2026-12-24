@@ -12,12 +12,13 @@ BUTTONS
   Camera     A take it   Y the wall
   Thinking   just watch. In a hurry? X skips to the next part
   Meeting    A keep   B let go
-  The wall   arrows choose   L1/R1 a page   A meet again   B camera
+  The wall   arrows choose   L1/R1 a page   A poster   Y play   B camera
+             hold the D-pad to run along. Let go of the wrong one? X on the wall brings them back (until you go to the camera)
              in there: A play   Y cut out   left/right the neighbours   X twice: let go   B back
   The stage  A poke   Y dance, and Y again for enough   X feed   B the wall
              right on the D-pad: a visitor (again: another one)   left: goodbye to the visitor
              a visitor is somebody else from your wall, so keep at least two people
-             while dancing, up/down: a thumb on the tape, faster and slower
+             while dancing, up/down: faster and slower, a thumb on the tape
   Cut out    left/right: a paper puppet or a sheet of stickers   B back to the poster
   Anywhere   MENU twice: leave
 
@@ -43,7 +44,7 @@ CUT OUT, FOR A CRICUT (made for the Explore Air 2)
 
 WHERE THEY LIVE
   Everyone you keep is one file in Apps/CUTUP/people. Letting somebody go from the wall only moves the file to
-  people/let-go: move it back, and they're on the wall again. (Let go at the first meeting: gone for good.)
+  people/let-go: X on the wall brings the last one back, or move the file yourself. (Let go at the first meeting: gone for good.)
   What they remember is in people/life. Delete a file there and that one forgets you; nothing else happens.
   A new version of the app leaves the people folder alone.
 

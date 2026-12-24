@@ -260,6 +260,6 @@ static int one(Page *pg, Page *base, Page *still, const Figure *f, const Photo *
 out: press_grain = 1; sheet_free(&S); puppet_free(&P); return back;
 }
 int cutout_run(Page *pg, const Figure *f, const Photo *ph, int id) {
-    Page base = {SW, SH, malloc(SW * SH * 3)}, still = {SW, SH, malloc(SW * SH * 3)}; int r = 1; if (base.px && still.px) { while (alive_pressed()) ; r = 2; for (int st = 0; r == 2; st = !st) r = one(pg, &base, &still, f, ph, id, st); send_stop(); r = 1; } else r = 0;
+    Page base = {SW, SH, malloc(SW * SH * 3)}, still = {SW, SH, malloc(SW * SH * 3)}; int r = 1; if (base.px && still.px) { while (alive_pressed()) ; r = 2; static int st; /* the same kind as last time */ while ((r = one(pg, &base, &still, f, ph, id, st)) == 2) st = !st; send_stop(); r = 1; } else r = 0;
     free(base.px); free(still.px); free(edge); edge = 0; nedge = room = 0; return r;
 }

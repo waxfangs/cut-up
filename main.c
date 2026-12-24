@@ -26,7 +26,7 @@
 #include "life.h"
 #include "log.h"
 
-#define VERSION "0.5"
+#define VERSION "0.5.1"
 #define CW 960
 #define CH 720
 #define RATE 44100
@@ -105,7 +105,8 @@ static void dinner(void) {
     if (taking > 1 && T - taking_at > .45) { taking = 0; stage_photo(best, CW, CH); mode = ALIVE; alive_press(DO_FOOD); }
     else if (taking == 1 && T - taking_at > 3) taking = 0, visit++;
 }
-static void to_finder(void) { mode = FINDER; visit++; have_live = 0; last_pic = T; dirty = 1; taking = 0; }
+static int gone_id;     /* who was just let go: X on the wall brings them back, until you go to the camera */
+static void to_finder(void) { gone_id = 0; mode = FINDER; visit++; have_live = 0; last_pic = T; dirty = 1; taking = 0; }
 
 /* ---- the wall ---- */
 #define PER 6
@@ -113,7 +114,7 @@ static struct { int id, ok; uint8_t *px; } card[PER]; static int wall_page = -1,
 static void to_wall(int at) { mode = WALL; sel = at; wall_page = -1; dirty = 1; }
 static void wall(void) {
     static Page bare; int n = keep_count(); static int last_tick = -1;
-    if (!n) { if (wall_page != -2) { wall_empty(&page); wall_strip(&page, 0, 0); wall_page = -2; dirty = 1; } return; }
+    if (!n) { if (wall_page != -2) { wall_empty(&page); wall_strip(&page, 0, 0, gone_id); wall_page = -2; dirty = 1; } return; }
     if (sel >= n) sel = n - 1;
     if (sel < 0) sel = 0;
     if (!bare.px) { bare = (Page){SW, SH, malloc(SW * SH * 3)}; if (!bare.px) { to_finder(); return; } }
@@ -124,7 +125,7 @@ static void wall(void) {
         card[i].id = w->id; card[i].ok = keep_tile(w->id, card[i].px); if (!card[i].ok) { for (int k = 0; k < TW * TH; k++) memcpy(card[i].px + k * 3, INK[w->bg], 3); Page t = {TW, TH, card[i].px}; press_text(&t, 1, "This one can't be read.", TW / 2.f, TH / 2.f, 26, w->bg == C_BLACK || w->bg == C_BLUE ? C_PAPER : C_BLACK, 1); }
         for (int y = 0; y < TH; y++) memcpy(bare.px + ((size_t)(i / 3 * TH + y) * SW + i % 3 * TW) * 3, card[i].px + y * TW * 3, TW * 3);
         sound_play(S_SLAP, i); changed = 1; break; }
-    if (wall_base != sel) { wall_strip(&bare, sel, n); wall_base = sel; changed = 1; }
+    if (wall_base != sel) { wall_strip(&bare, sel, n, gone_id); wall_base = sel; changed = 1; }
     if (changed || tick / 2 != last_tick) { last_tick = tick / 2; memcpy(page.px, bare.px, SW * SH * 3); wall_mark(&page, sel % PER, last_tick); dirty = 1; }
 }
 static void wake_up(int id) { view_id = id; hungry = 0; mode = ALIVE; goal = JOB_ALIVE; stage_job(JOB_ALIVE, id); }
@@ -164,7 +165,9 @@ static void buttons(void) {
         else if (p[B_B]) { mode = STORY; goal = JOB_LETGO; stage_job(JOB_LETGO, 0); }
     } else if (mode == WALL) {
         int n = keep_count(), was = sel; if (p[B_B] || (!n && p[B_A])) { sound_play(S_SNIP, 0); to_finder(); return; }
+        if (p[B_X] && gone_id) { int id = gone_id; gone_id = 0; if (keep_bring_back(id)) { sound_play(S_SLAP, 1); to_wall(keep_place(id)); } else { sound_play(S_THUD, 2); to_wall(sel); } return; }
         if (!n) return;
+        static double down[4]; for (int b = B_UP; b <= B_RIGHT; b++) { if (!in_held(b)) down[b] = 0; else if (!down[b]) down[b] = T + .45; else if (T > down[b]) down[b] = T + .12, p[b]++; }     /* held: keep going */
         if (p[B_RIGHT]) sel++;
         if (p[B_LEFT]) sel--;
         if (p[B_DOWN]) sel = sel + 3 < n ? sel + 3 : sel / 3 == (n - 1) / 3 ? sel : n - 1;
@@ -172,7 +175,7 @@ static void buttons(void) {
         if (p[B_R1]) sel += PER;
         if (p[B_L1]) sel -= PER;
         sel = sel < 0 ? 0 : sel >= n ? n - 1 : sel; if (sel != was) sound_play(S_TICK, sel);
-        if (p[B_A]) open_one(keep_who(sel)->id);
+        if (p[B_A]) open_one(keep_who(sel)->id); else if (p[B_Y]) wake_up(keep_who(sel)->id);
     } else if (mode == VIEW) {
         int at = keep_place(view_id), go = p[B_RIGHT] || p[B_R1] ? 1 : p[B_LEFT] || p[B_L1] ? -1 : 0, sure = T - sure_at < 5;
         if (p[B_X] && sure) { sure_at = -100; mode = STORY; goal = JOB_LETGO; sel = at; stage_job(JOB_LETGO, view_id); }
@@ -193,7 +196,7 @@ static void next(void) {
     else if (g == JOB_CUT && s != SAY_CANTREAD) open_one(view_id);
     else if (s == SAY_KEPT) wake_up(stage_kept());       /* straight onto the stage */
     else if (s == SAY_BACK || (g == JOB_ALIVE && s == SAY_FAILED)) to_wall(keep_place(view_id));
-    else if (s == SAY_GONE && view_id && g == JOB_LETGO && keep_place(view_id) < 0) { view_id = 0; to_wall(sel); }
+    else if (s == SAY_GONE && view_id && g == JOB_LETGO && keep_place(view_id) < 0) { gone_id = view_id; view_id = 0; to_wall(sel); }
     else if (s == SAY_VIEW) mode = VIEW;
     else if (s == SAY_CANTREAD) { sound_play(S_THUD, 0); to_wall(keep_place(view_id)); }
     else { nlog("back to the camera"); to_finder(); }

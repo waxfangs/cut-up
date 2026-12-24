@@ -25,4 +25,5 @@ int  keep_tile(int id, uint8_t *tile);  /* TW x TH x 3 */
 int  keep_load(int id, Figure *f, Photo *ph);   /* ph: photo_free it afterwards */
 int  keep_norns(int id, Who *w, Small *s);
 int  keep_let_go(int id);               /* moves the file to people/let-go: nothing is erased */
+int  keep_bring_back(int id);           /* and back again */
 #endif

@@ -71,7 +71,7 @@ static int make_set(const Figure *f) {
 static void strip(void) {       /* the name and the buttons */
     int k = A[0].dance | (A[1].on && A[1].act != A_EXIT) << 1; if (k == strip_for) return; strip_for = k;
     for (int i = 0; i < 3; i++) { Page *p = &set[i]; quad(p, -9, 703, 1033, 703, 1033, 777, -9, 777, C_PAPER);
-        const char *h = k & 2 ? "A  POKE    Y  DANCE    X  FEED    RIGHT  NEXT    LEFT  BYE    B  WALL" : "A  POKE     Y  DANCE     X  FEED     RIGHT  VISITOR     B  WALL"; if (k & 1) h = "A  POKE     Y  ENOUGH     UP / DOWN  THE TAPE     B  THE WALL";
+        const char *h = k & 2 ? "A  POKE    Y  DANCE    X  FEED    RIGHT  NEXT    LEFT  BYE    B  WALL" : "A  POKE     Y  DANCE     X  FEED     RIGHT  VISITOR     B  WALL"; if (k & 1) h = "A  POKE     Y  ENOUGH     UP / DOWN  SPEED     B  THE WALL";
         float w = press_text(p, 1, h, 0, 0, 25, -1, 0); press_text(p, 1, h, 1002, 750, 25, C_RED, 2); press_text(p, 0, A[0].name, 18, 755, show_shrink(0, A[0].name, 46, 1002 - w - 48), C_BLACK, 0); }
 }
 
