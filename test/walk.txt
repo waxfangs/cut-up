@@ -27,7 +27,13 @@
 @alive press 5
 @wall press 4
 @view shot view
-.5 press 4
+.5 press 7
+@cut shot cutting
+12 shot puppet
+.5 press 3
+12 shot stickers
+.5 press 5
+@view press 4
 @alive press 3
 9 shot visitor
 .5 press 7

@@ -87,12 +87,14 @@ void cast_one(Casting *c, int i, const Photo *ph, const Pieces *ps, uint32_t see
 
 void figure_make(Figure *f, const Photo *ph, const Pieces *ps, uint32_t seed);
 void name_figure(Figure *f, const Photo *ph, Rng *r);
+int  they_say(const char *o[4], char *room, int n, int kind, const char *name, int mood, const int *stat, Rng *R);     /* on the stage. kind 0: standing there, 1: poked */
 void dance_name(char *o, int n, uint32_t seed);
 extern const char *PLAN_NAME[]; extern const char *MOOD_NAME[]; extern const char *STAT_NAME[4];
 #define NMOOD 14
 
 /* ---- the press ---- */
 typedef struct { int w, h; uint8_t *px; } Page;         /* RGB */
+extern float press_grain;                                /* 1 on the screen. Only cutout.c changes it, and puts it back */
 void press_cover(uint8_t *m, int bw, int bh, const float *x, const float *y, int n);      /* sets m */
 void press_rim(uint8_t *m, int bw, int bh, const float *x, const float *y, int n, float r); /* adds to m */
 void press_block(Page *pg, const float *x, const float *y, int n, int col);

@@ -82,12 +82,12 @@ static void carried(const Figure *f, uint8_t *g) {
         if (to >= 0) for (int i = c; i < f->n; i++) if (own[i] == c) g[i] = J_PROPL + to; }
 }
 
+void puppet_groups(const Figure *f, uint8_t *g) { for (int i = 0; i < f->n; i++) g[i] = f->p[i].grp; carried(f, g); }
 void puppet_free(Puppet *o) { for (int i = 0; i < o->n; i++) free(o->l[i].px); memset(o, 0, sizeof *o); }
 
 int puppet_make(Puppet *o, const Figure *f, const Photo *ph, float s) {
     puppet_free(o); if (f->n < 1) return 0;
-    uint8_t g[MAXPART]; for (int i = 0; i < f->n; i++) g[i] = f->p[i].grp;
-    carried(f, g); o->s = s; o->fx = (f->x0 + f->x1) / 2 * s; o->fy = f->y1 * s; o->w = (f->x1 - f->x0) * s; o->h = (f->y1 - f->y0) * s;
+    uint8_t g[MAXPART]; puppet_groups(f, g); o->s = s; o->fx = (f->x0 + f->x1) / 2 * s; o->fy = f->y1 * s; o->w = (f->x1 - f->x0) * s; o->h = (f->y1 - f->y0) * s;
     /* joints. Some ways to stand leave one out: then it's guessed from the paper */
     float b[J_N][4], all[J_N] = {0}; for (int i = 0; i < J_N; i++) b[i][0] = b[i][1] = 1e9, b[i][2] = b[i][3] = -1e9;
     for (int i = 0; i < f->n; i++) grow(&f->p[i], b[g[i]]), o->has[g[i]] = 1, all[g[i]] += area_of(&f->p[i]);

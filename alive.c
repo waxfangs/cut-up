@@ -25,6 +25,7 @@
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static int line[8], nline; static atomic_int parked;
 void alive_press(int w) { pthread_mutex_lock(&mu); if (w == DO_LEAVE) nline = 0; if (w == DO_HUNGRY) parked = 0; if (nline < 8) line[nline++] = w; pthread_mutex_unlock(&mu); }
 static int pressed(int only) { pthread_mutex_lock(&mu); int w = nline && (!only || line[0] == only) ? line[0] : 0; if (w) memmove(line, line + 1, --nline * sizeof *line); pthread_mutex_unlock(&mu); return w; }
+int alive_pressed(void) { return pressed(0); }
 int alive_parked(void) { return parked; }
 
 /* ---- temper ---- how each mood stands about */
@@ -45,6 +46,12 @@ typedef struct {
 static Actor A[2]; static Rng R; static int T_;       /* T_: poses so far */
 #define NOW (T_ / 12.f)
 #define PICK(a) (a)[rng_i(&R, COUNT(a))]
+/* words: not the ones that were just used */
+static uint32_t used[24]; static int nused;
+static uint32_t wsum(const char *s) { uint32_t h = 2166136261u; while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h; }
+static int said_it(const char *s) { uint32_t h = wsum(s); for (int i = 0; i < 24; i++) if (used[i] == h) return 1; return 0; }
+static const char *words(const char *const *a, int n) { const char *s = a[rng_i(&R, n)]; for (int i = 0; i < 12 && said_it(s); i++) s = a[rng_i(&R, n)]; return s; }
+#define SAYS(a) words(a, COUNT(a))
 
 /* ---- the stage itself ---- flat paper: a wall in their own ink, a floor, a spot of light */
 static Page set[3]; static int strip_for = -1, set_wall;
@@ -74,7 +81,7 @@ typedef struct { const char *t; float size, w; } Say;
 static void draw_cap(Page *pg, void *u) { Say *s = u; float x = SW / 2.f, h = s->w / 2 + 30; Part p; memset(&p, 0, sizeof p); p.cut = -1; p.n = 4; p.col = C_BLACK; p.edge = C_PAPER; p.ew = 5; const float X[4] = {x - h, x + h, x + h - 8, x - h + 5}, Y[4] = {300 - s->size * .66f, 293 - s->size * .66f, 300 + s->size * .60f, 296 + s->size * .60f}; memcpy(p.x, X, sizeof X); memcpy(p.y, Y, sizeof Y); press_part1(pg, &p, 0, 0, 0, 1); press_text(pg, 0, s->t, x, 300 + s->size * .36f, s->size, C_PAPER, 1); }
 static void draw_zed(Page *pg, void *u) { (void)u; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) if (abs(i) + abs(j) == 3) press_text(pg, 0, "Z", 100 + i * 1.6f, 160 + j * 1.6f, 70, C_PAPER, 1); press_text(pg, 0, "Z", 100, 160, 70, C_BLACK, 1); }
 static void caption(int who, const char *t, float secs) {      /* who: 0, 1 on their side, 2 in the middle */
-    int two = A[1].on && who < 2; Say s = {t, 0, 0}; s.size = show_shrink(0, t, 58, two ? 470 : 900); s.w = press_text(0, 0, t, 0, 0, s.size, -1, 0);
+    used[nused++ % 24] = wsum(t); int two = A[1].on && who < 2; Say s = {t, 0, 0}; s.size = show_shrink(0, t, 58, two ? 470 : 900); s.w = press_text(0, 0, t, 0, 0, s.size, -1, 0);
     scrap_free(&cap); if (!scrap_make(&cap, draw_cap, &s, (int)(SW / 2 - s.w / 2 - 44), 230, (int)(SW / 2 + s.w / 2 + 44), 360)) return;
     cap_x = two ? who ? 752 : 272 : 512; cap_y = two && who ? 96 : 70; cap_a = rng_f(&R, -.035f, .035f); cap_end = NOW + secs; cap_age = 0; ev(S_SLAP, 0);
 }
@@ -187,16 +194,19 @@ static void clockwork(Actor *a) {       /* blinking, glancing, getting ideas */
     int w = rng_p(&R, .28f) && !A[1].on ? A_LENS + (int)((a->h >> 4) + rng_i(&R, habits)) % 8 : PICK(IDLE); if (w == A_SHUFFLE && A[1].on) w = A_NOD; start(a, w);
 }
 
+/* in their own voice */
+static void speak(int who, int kind, float secs) { Actor *a = &A[who]; const char *o[4]; char room[80]; for (int t = 0; t < 5; t++) { int n = they_say(o, room, sizeof room, kind, a->name, a->mood, a->stat, &R); for (int i = 0; i < n; i++) if (!said_it(o[i]) || t == 4) { caption(who, o[i], secs); song_say(who, 3 + rng_i(&R, 3)); return; } } }
+
 /* ---- being poked ---- */
 static float poked[6]; static int npoke;
 static void poke(void) {
     Actor *a = &A[0]; a->life.pokes++; npoke = (npoke + 1) % 6; int often = NOW - poked[npoke] < 9 && poked[npoke] > 0; poked[npoke] = NOW; ev(S_TICK, npoke); if (a->act == A_EAT || a->act == A_STORM || a->act == A_ARRIVE) return;
-    if (often) { static const char *GO[] = {"THAT'S ENOUGH OF THAT.", "BACK IN FIVE.", "WILL BE IN THE HALL.", "HAS LEFT THE BUILDING.", "THIS IS BEING WRITTEN DOWN."}; memset(poked, 0, sizeof poked); a->life.fond = MAX(-20, a->life.fond - 1); start(a, A[1].on ? A_FALL : A_STORM); caption(0, PICK(GO), 4); song_hiccup(0); return; }
+    if (often) { static const char *GO[] = {"THAT'S ENOUGH OF THAT.", "I'M GOING FOR A WALK.", "I'LL BE IN THE HALL.", "CALL ME WHEN YOU'RE DONE.", "BACK WHEN YOU BEHAVE."}; memset(poked, 0, sizeof poked); a->life.fond = MAX(-20, a->life.fond - 1); start(a, A[1].on ? A_FALL : A_STORM); caption(0, SAYS(GO), 4); song_hiccup(0); return; }
     static const int BY[NMOOD][5] = {{A_IGNORE, A_FALL, A_PILE, A_SULK, A_ARMOFF}, {A_IGNORE, A_TIPHAT, A_POKEBACK, A_SPINHEAD, A_GIGGLE}, {A_FLINCH, A_FLINCH, A_PILE, A_ARMOFF, A_FALL}, {A_POKEBACK, A_TIPHAT, A_IGNORE, A_SPINHEAD, A_SULK}, {A_FLINCH, A_SULK, A_POKEBACK, A_SPINHEAD, A_IGNORE}, {A_TIPHAT, A_TIPHAT, A_FLINCH, A_GIGGLE, A_ARMOFF}, {A_IGNORE, A_IGNORE, A_FALL, A_ARMOFF, A_PILE},
         {A_GIGGLE, A_FLINCH, A_TIPHAT, A_SPINHEAD, A_ARMOFF}, {A_POKEBACK, A_POKEBACK, A_SULK, A_SPINHEAD, A_FLINCH}, {A_IGNORE, A_SPINHEAD, A_FLINCH, A_PILE, A_GIGGLE}, {A_FLINCH, A_SULK, A_ARMOFF, A_PILE, A_FALL}, {A_GIGGLE, A_TIPHAT, A_ARMOFF, A_FLINCH, A_FALL}, {A_IGNORE, A_SULK, A_POKEBACK, A_ARMOFF, A_IGNORE}, {A_IGNORE, A_GIGGLE, A_TIPHAT, A_FALL, A_SPINHEAD}};
     static int last; int w = last; for (int i = 0; i < 5 && w == last; i++) w = rng_p(&R, .8f) ? BY[a->mood][rng_i(&R, 5)] : A_FLINCH + rng_i(&R, 9); last = w; start(a, w); if (rng_p(&R, .35f)) song_hiccup(0); else song_say(0, 1 + rng_i(&R, 3));
-    static const char *L_FLINCH[] = {"FELT THAT.", "WARN A PERSON.", "THAT WAS A RIB.", "THIS IS A NEW COAT."}, *L_SULK[] = {"NOT LOOKING AT YOU.", "FASCINATING WALL.", "WAS HAVING A NICE TIME.", "THE WALL NEVER POKES."}, *L_HAT[] = {"HOW DO YOU DO.", "AND TO YOU.", "CHARMED. MOSTLY.", "THE PLEASURE WAS BRIEF."}, *L_ARM[] = {"NOT AGAIN.", "IT DOES THAT.", "NOBODY SAW.", "PAGE FOUR OF THE MANUAL."}, *L_HEAD[] = {"NICE VIEW.", "SAW EVERYTHING. TWICE.", "THAT USED TO SQUEAK.", "WHICH WAY IS TUESDAY?"}, *L_BACK[] = {"HOW DO YOU LIKE IT?", "POKED BACK.", "FAIR IS FAIR.", "YOUR TURN."}, *L_GIG[] = {"STOP. DON'T STOP.", "THAT'S THE SPOT.", "UNDIGNIFIED.", "HEE. NO."}, *L_FALL[] = {"STAYING DOWN HERE.", "FLOOR'S NICE.", "TIMBER.", "MIND THE CARPET."}, *L_PILE[] = {"ONE MOMENT.", "NOW WHERE DOES THIS GO?", "ALL PRESENT. I THINK.", "INSTRUCTIONS NOT INCLUDED."}, *L_IGN[] = {"NOTED.", "WAS THAT SUPPOSED TO HURT?", "...", "TRY THE OTHER BUTTON.", "MM."};
-    if (rng_p(&R, .75f)) caption(0, w == A_FLINCH ? PICK(L_FLINCH) : w == A_SULK ? PICK(L_SULK) : w == A_TIPHAT ? PICK(L_HAT) : w == A_ARMOFF ? PICK(L_ARM) : w == A_SPINHEAD ? PICK(L_HEAD) : w == A_POKEBACK ? PICK(L_BACK) : w == A_GIGGLE ? PICK(L_GIG) : w == A_FALL ? PICK(L_FALL) : w == A_PILE ? PICK(L_PILE) : PICK(L_IGN), 2.6f);
+    static const char *L_FLINCH[] = {"WARN A PERSON.", "THAT WAS A RIB.", "RIGHT IN THE COLLAGE.", "BOTH FEET LEFT THE FLOOR."}, *L_SULK[] = {"NOT LOOKING AT YOU.", "TALK TO THE BACK.", "THE WALL NEVER POKES ME.", "WAS HAVING A NICE TIME."}, *L_HAT[] = {"HOW DO YOU DO.", "AND GOOD DAY TO YOU.", "CHARMED, MOSTLY.", "WE'VE BEEN INTRODUCED."}, *L_ARM[] = {"THAT ONE'S ONLY GLUED ON.", "OH. IT CAME OFF AGAIN.", "NOBODY SAW THAT.", "HAND ME THAT, WOULD YOU?"}, *L_HEAD[] = {"SAW THE WHOLE ROOM. TWICE.", "NOW EVERYTHING IS TURNING.", "WHICH WAY WAS FRONT?", "THAT USED TO SQUEAK."}, *L_BACK[] = {"HOW DO YOU LIKE IT?", "THERE. NOW WE'RE EVEN.", "I CAN POKE TOO.", "YOUR TURN."}, *L_GIG[] = {"STOP. DON'T STOP.", "THAT'S THE TICKLISH BIT.", "THIS IS UNDIGNIFIED.", "HEE. NO. HEE."}, *L_FALL[] = {"I'LL JUST STAY DOWN HERE.", "THE FLOOR IS NICE.", "TIMBER.", "WHO PUT THE GROUND THERE?"}, *L_PILE[] = {"ONE MOMENT. SORTING.", "NOW WHERE DOES THIS GO?", "THAT'S ALL OF ME, I THINK.", "THERE'S A PIECE LEFT OVER."}, *L_IGN[] = {"NOTED.", "WAS THAT SUPPOSED TO HURT?", "...", "TRY THE OTHER BUTTON.", "NOBODY HOME."};
+    float how = rng_f(&R, 0, 1); if (how < .42f) speak(0, 1, 3); else if (how < .85f) caption(0, w == A_FLINCH ? SAYS(L_FLINCH) : w == A_SULK ? SAYS(L_SULK) : w == A_TIPHAT ? SAYS(L_HAT) : w == A_ARMOFF ? SAYS(L_ARM) : w == A_SPINHEAD ? SAYS(L_HEAD) : w == A_POKEBACK ? SAYS(L_BACK) : w == A_GIGGLE ? SAYS(L_GIG) : w == A_FALL ? SAYS(L_FALL) : w == A_PILE ? SAYS(L_PILE) : SAYS(L_IGN), 2.6f);
 }
 
 /* ---- dinner ---- the photo is printed on a card, cut up, and eaten */
@@ -219,9 +229,9 @@ static void serve(const Photo *m, int leftovers) {
 #define EACH 7
 static void taste(void) {
     Actor *a = &A[0]; static const int MOOD[7][2] = {{0, 4}, {7, 3}, {8, 11}, {13, 9}, {2, 1}, {6, 5}, {10, 12}};
-    static const char *S[7][3] = {{"TASTES LIKE BASEMENT.", "A DEEP, BROWN FLAVOR.", "SERVED WITH THE LIGHTS OFF."}, {"TASTES LIKE A WINDOW.", "CRISP. ALMOST TOO AWAKE.", "THAT WAS MOSTLY SKY."}, {"SPICY. SLIGHTLY PERSONAL.", "STILL WARM. FROM WHAT?", "TASTES LIKE AN ARGUMENT."}, {"LIKE LICKING A LAKE.", "COLD IN THE MIDDLE.", "REFRESHING, IN A SAD WAY."}, {"TOO MANY FLAVORS TALKING.", "CHEWY. LOTS OF CORNERS.", "WAS THERE A SHOE IN THAT?"}, {"NEEDED SALT. AND A SUBJECT.", "VERY BEIGE. THANK YOU.", "HAVE EATEN MENUS WITH MORE."}, {"LEFTOVERS. TASTES FAMILIAR.", "RECOGNIZED A COUSIN IN THAT.", "HAS NOW EATEN OWN BACKGROUND."}};
-    static const char *LOVE[] = {"SECONDS, PLEASE.", "FINALLY, A CHEF.", "WILL SPEAK OF THIS FOR YEARS.", "WHO MADE THAT? MARRY THEM."}, *HATE[] = {"NO.", "ABSOLUTELY NOT.", "SENT BACK TO THE KITCHEN.", "THE DOG CAN HAVE IT."};
-    if (meal.taste > 0) { caption(0, PICK(LOVE), 4); start(a, A_JOY); a->life.fond = MIN(20, a->life.fond + 2); a->mood = rng_p(&R, .5f) ? 7 : 11; } else if (meal.taste < 0) { caption(0, PICK(HATE), 3.5f); start(a, A_SULK); a->mood = 12; } else { caption(0, S[meal.kind][rng_i(&R, 3)], 4); a->mood = MOOD[meal.kind][rng_i(&R, 2)]; a->life.fond = MIN(20, a->life.fond + 1); start(a, A_NOD); }
+    static const char *S[7][4] = {{"TASTES LIKE A BASEMENT.", "DARK, WITH A HINT OF CUPBOARD.", "WHO TURNED THE LIGHTS OFF IN THIS?", "RICH. A LITTLE GLOOMY."}, {"TASTES LIKE AN OPEN WINDOW.", "SO BRIGHT IT SQUEAKED.", "MOSTLY SKY. VERY LIGHT.", "CRISP. NEEDS SUNGLASSES."}, {"WARM. A BIT SPICY.", "THE RED PARTS BITE BACK.", "TASTES LIKE A SMALL ARGUMENT.", "STILL HOT IN THE MIDDLE."}, {"LIKE LICKING A LAKE.", "COLD. MY TEETH ARE BLUE.", "REFRESHING, IN A SAD WAY.", "NEEDS A BLANKET."}, {"TOO MANY FLAVORS TALKING.", "CHEWY. LOTS OF CORNERS.", "THERE WAS A LOT GOING ON IN THAT.", "STILL FINDING BITS OF IT."}, {"NEEDED SALT.", "VERY PLAIN. VERY POLITE.", "LIKE EATING AN ENVELOPE.", "WAS THAT THE PLATE?"}, {"LEFTOVERS. TASTES FAMILIAR.", "THAT WAS MY OWN BACKGROUND.", "I KNEW SOMEBODY IN THAT.", "COLD, BUT IT'S FAMILY."}};
+    static const char *LOVE[] = {"MY FAVORITE. HOW DID YOU KNOW?", "SECONDS, PLEASE.", "FINALLY, A PROPER COOK.", "I'LL THINK ABOUT THIS FOR YEARS."}, *HATE[] = {"NO. NOT THAT KIND.", "I CAN'T EAT THESE.", "SEND IT BACK.", "THE DOG CAN HAVE IT."};
+    if (meal.taste > 0) { caption(0, SAYS(LOVE), 4); start(a, A_JOY); a->life.fond = MIN(20, a->life.fond + 2); a->mood = rng_p(&R, .5f) ? 7 : 11; } else if (meal.taste < 0) { caption(0, SAYS(HATE), 3.5f); start(a, A_SULK); a->mood = 12; } else { caption(0, words(S[meal.kind], 4), 4); a->mood = MOOD[meal.kind][rng_i(&R, 2)]; a->life.fond = MIN(20, a->life.fond + 1); start(a, A_NOD); }
     if (a->mood == a->own) a->mood = (a->mood + 7) % NMOOD;
     Tune t; memset(&t, 0, sizeof t); snprintf(t.name, sizeof t.name, "%s", a->name); t.mood = a->mood; memcpy(t.stat, a->stat, sizeof t.stat); song_enter(0, &t); nlog("  ate a photo (%d, %+d): now %s", meal.kind, meal.taste, MOOD_NAME[a->mood]);
 }
@@ -251,7 +261,7 @@ static int cast(Actor *a, int slot, const Figure *f, const Photo *ph, int id) {
 static void send_off(const char *say) { Actor *g = &A[1]; if (!g->on || g->act == A_EXIT) return; g->dance = 0; g->hat = 0; A[0].hat = 0; g->to = g->x; start(g, A_EXIT); song_leave(1); if (say) caption(1, say, 2.6f); A[0].to = 512; v.what = V_NONE; life_save(&g->life); }
 static void gone(void) { puppet_free(&A[1].p); A[1].on = 0; A[1].act = 0; }
 static int invite(void) {
-    Actor *h = &A[0], *g = &A[1]; int n = keep_count(), pick = 0; if (n < 2 || (n == 2 && keep_place(h->id) < 0)) { static const char *NO[] = {"NOBODY TO INVITE. KEEP ONE MORE.", "NOBODY ELSE ON THE WALL YET."}; caption(2, PICK(NO), 3); return 0; }
+    Actor *h = &A[0], *g = &A[1]; int n = keep_count(), pick = 0; if (n < 2 || (n == 2 && keep_place(h->id) < 0)) { static const char *NO[] = {"NOBODY TO INVITE. KEEP ONE MORE.", "NOBODY ELSE ON THE WALL YET."}; caption(2, SAYS(NO), 3); return 0; }
     if (g->on) gone(); song_leave(1); h->hat = 0; float best = -99; for (int i = 0; i < n; i++) { const Who *w = keep_who(i); if (!w || w->id == h->id) continue; float s = rng_f(&R, 0, 4) + .35f * life_feel(&h->life, w->id) - (w->id == v.seen ? 6 : 0); if (s > best) best = s, pick = w->id; }
     memset(&guest_ph, 0, sizeof guest_ph); int ok = pick && keep_load(pick, &guest_f, &guest_ph) && cast(g, 1, &guest_f, &guest_ph, pick); photo_free(&guest_ph); v.seen = pick; if (!ok) { nlog("  visitor %d couldn't come", pick); g->on = 0; caption(2, "THE VISITOR COULDN'T BE READ.", 3); return 0; }
     nlog("  %s comes by (they feel %+d)", g->name, life_feel(&h->life, pick)); g->x = 1290; g->to = 752; h->to = 272; h->dance = 0; h->act = A_NONE; h->life.visits++; g->life.outings++; if (!g->life.first) g->life.first = time(0); v.swapped = 0; v.next = NOW + 5; v.leave = NOW + 95 + rng_i(&R, 40);
@@ -263,18 +273,21 @@ static void feel(int by) { life_meet(&A[0].life, A[1].id, by); life_meet(&A[1].l
 static void begin(int what) { v.what = what; v.k = 0; v.last = what; }
 static void scene(void) {       /* the two of them. k counts poses */
     Actor *h = &A[0], *g = &A[1]; if (!g->on || g->act == A_EXIT) return; if (h->act == A_EAT || h->to != h->x || g->to != g->x) return;
-    if (!v.what) { if (NOW > v.leave && !g->dance) { static const char *BYE[] = {"HAS A THING ON TUESDAY.", "THE OVEN IS ON.", "WELL. THIS WAS SOMETHING.", "LAST TRAIN.", "MUST FOLD MYSELF."}; send_off(PICK(BYE)); return; }
+    if (!v.what) { if (NOW > v.leave && !g->dance) { static const char *BYE[] = {"I LEFT THE OVEN ON.", "WELL. THIS WAS SOMETHING.", "THAT'S MY TRAIN.", "I SHOULD FOLD MYSELF UP.", "SAME TIME NEXT WEEK?"}; send_off(SAYS(BYE)); return; }
         if (NOW < v.next || h->dance || h->act || g->act) return; int f = friendly(), what = v.last, i; for (i = 0; i < 6 && what == v.last; i++) { static const int NICE[] = {V_BOW, V_SWAP, V_HUG, V_WHISPER, V_DUET, V_STARE, V_SWAP}, COLD[] = {V_ROW, V_IGNORE, V_STARE, V_ROW, V_WHISPER}, SO_SO[] = {V_BOW, V_IGNORE, V_STARE, V_WHISPER, V_SWAP, V_ROW, V_DUET}; what = f > 2 ? PICK(NICE) : f < -1 ? PICK(COLD) : PICK(SO_SO); } begin(what); }
     int k = v.k++, done = 0; char b[100];
     switch (v.what) {
     case V_DUET: if (!k) { h->dance = g->dance = 1; h->beat0 = g->beat0 = -1; song_tape(0, TAPE_DANCE); song_tape(1, TAPE_DANCE); caption(2, "OH, THIS ONE.", 2.4f); } if (k > 190 && h->dance) { h->dance = g->dance = 0; song_tape(0, TAPE_IDLE); song_tape(1, TAPE_IDLE); start(h, A_BOW); start(g, A_BOW); } done = k > 215 || !h->dance; if (done) feel(1); break;
-    case V_ROW: { static const char *SAY[] = {"IT WAS NOT LIKE THAT.", "SAYS WHO?", "GRAVEL. AGAIN.", "I HAVE IT IN WRITING.", "YOU WERE A POSTCARD.", "THAT'S MY LINE.", "UNFOLD YOURSELF."}; if (k % 32 == 0 && k < 128) { Actor *a = k / 32 & 1 ? g : h; start(a, A_CROSS); caption(a->slot, PICK(SAY), 2.4f); if (k > 60) song_hiccup(a->slot); } if (k == 130) { start(rng_p(&R, .5f) ? h : g, rng_p(&R, .5f) ? A_ARMOFF : A_PILE); static const char *END[] = {"AGREED TO DISAGREE.", "NOBODY WON.", "TO BE CONTINUED BY LETTER."}; caption(2, PICK(END), 3); } done = k > 178; if (done) feel(-1); break; }
-    case V_IGNORE: if (!k) { start(h, A_SULK); start(g, A_SULK); } if (k == 20) { static const char *S[] = {"NICE CEILING.", "PRETENDING TO READ.", "BOTH VERY BUSY.", "SOMEBODY SHOULD SAY SOMETHING."}; caption(2, PICK(S), 3); } done = k > 66; break;
-    case V_SWAP: if (!k) { int both = h->p.has[G_HAT] && g->p.has[G_HAT]; if (!both && !(h->p.has[G_HAT] || g->p.has[G_HAT])) { begin(V_BOW); break; } start(h, A_TIPHAT); start(g, A_TIPHAT); } if (k == 10) { v.swapped = !v.swapped; h->hat = v.swapped ? &g->p : 0; g->hat = v.swapped ? &h->p : 0; ev(S_WHOOSH, 0); static const char *ON[] = {"SUITS YOU. SADLY.", "IT'S WARM.", "NOT GIVING THIS BACK."}; caption(2, v.swapped ? PICK(ON) : "GAVE IT BACK.", 3); } done = k > 46; if (done) feel(1); break;
-    case V_BOW: if (!k) start(h, A_BOW); if (k == 14) start(g, A_BOW); if (k == 20) { static const char *S[] = {"AFTER YOU.", "NO, AFTER YOU.", "DELIGHTED, PROBABLY.", "WE'VE MET. WE HAVEN'T."}; caption(2, PICK(S), 2.6f); } done = k > 50; if (done && rng_p(&R, .5f)) feel(1); break;
+    case V_ROW: {      /* four lines that belong together, by turns */
+        static const char *TALK[][4] = {{"THAT'S MY SPOT.", "I DON'T SEE A NAME ON IT.", "IT'S ON THE BACK.", "THAT SAYS 'MADE IN'."}, {"YOU STILL OWE ME A HAT.", "YOU GAVE ME THAT HAT.", "I LENT IT.", "IN A BOX? WITH A BOW?"}, {"YOU SAID EIGHT.", "I SAID ABOUT EIGHT.", "IT'S THURSDAY.", "ABOUT THURSDAY."}, {"IS THAT MY ELBOW?", "I FOUND IT.", "ON MY ARM?", "NEAR YOUR ARM."}, {"YOU SNORE.", "PAPER DOESN'T SNORE.", "IT RUSTLES.", "THEN I RUSTLE."}, {"YOU WERE A POSTCARD.", "I WAS A POSTER.", "A SMALL POSTER.", "WITH A STAMP. FINE."}, {"WHO CUT YOUR HAIR?", "WHO CUT YOUR EVERYTHING?", "SCISSORS.", "SAME ONES. SMALL WORLD."}, {"I WAS HERE FIRST.", "BY ONE PHOTO.", "ONE GOOD PHOTO.", "IT WAS BLURRY."}, {"STOP COPYING ME.", "STOP COPYING ME.", "I MEAN IT.", "I MEAN IT."}};
+        static int talk; if (!k) talk = (talk + 1 + rng_i(&R, COUNT(TALK) - 1)) % COUNT(TALK);
+        if (k % 32 == 0 && k < 128) { Actor *a = k / 32 & 1 ? g : h; start(a, A_CROSS); caption(a->slot, TALK[talk][k / 32], 2.5f); if (k > 60) song_hiccup(a->slot); } if (k == 130) { start(rng_p(&R, .5f) ? h : g, rng_p(&R, .5f) ? A_ARMOFF : A_PILE); static const char *END[] = {"THEY AGREE TO DISAGREE.", "NOBODY WON THAT.", "TO BE CONTINUED BY LETTER."}; caption(2, SAYS(END), 3); } done = k > 178; if (done) feel(-1); break; }
+    case V_IGNORE: if (!k) { start(h, A_SULK); start(g, A_SULK); } if (k == 20) { static const char *S[] = {"NOBODY IS TALKING TO ANYBODY.", "BOTH VERY BUSY, SUDDENLY.", "SOMEBODY SHOULD SAY SOMETHING.", "A LONG, LONG SILENCE."}; caption(2, SAYS(S), 3); } done = k > 66; break;
+    case V_SWAP: if (!k) { int both = h->p.has[G_HAT] && g->p.has[G_HAT]; if (!both && !(h->p.has[G_HAT] || g->p.has[G_HAT])) { begin(V_BOW); break; } start(h, A_TIPHAT); start(g, A_TIPHAT); } if (k == 10) { v.swapped = !v.swapped; h->hat = v.swapped ? &g->p : 0; g->hat = v.swapped ? &h->p : 0; ev(S_WHOOSH, 0); static const char *ON[] = {"IT SUITS YOU. SADLY.", "OH, IT'S STILL WARM.", "I'M NOT GIVING THIS BACK."}; caption(2, v.swapped ? SAYS(ON) : "FINE. HERE'S YOUR HAT.", 3); } done = k > 46; if (done) feel(1); break;
+    case V_BOW: if (!k) start(h, A_BOW); if (k == 14) start(g, A_BOW); if (k == 20) { static const char *S[] = {"AFTER YOU. NO, AFTER YOU.", "DELIGHTED, I THINK.", "HAVE WE MET? WE HAVE NOW."}; caption(2, SAYS(S), 2.6f); } done = k > 50; if (done && rng_p(&R, .5f)) feel(1); break;
     case V_STARE: if (!k) { caption(2, "NOBODY BLINK.", 3); } h->look = 11; g->look = -11; h->glance = g->glance = h->wink = g->wink = h->next = g->next = NOW + 1; h->shut = g->shut = 0; if (k == 58) { int w = rng_p(&R, .5f + .05f * (h->stat[0] - g->stat[0])); Actor *a = w ? g : h; a->shut = 6; ev(S_BLINK, 0); snprintf(b, sizeof b, "%s BLINKED.", a->name); caption(2, b, 3); start(w ? h : g, A_JOY); } done = k > 96; break;
-    case V_WHISPER: if (!k) start(g, A_TALK); if (k == 34) { start(h, A_NOD); static const char *S[] = {"A SECRET. ABOUT YOU.", "THEY SAID YOUR NAME.", "SOMETHING ABOUT SCISSORS."}; caption(2, PICK(S), 3.2f); } if (k == 50) { h->look = g->look = 0; h->looky = g->looky = 6; h->glance = g->glance = NOW + 2; } if (k == 60) start(h, A_TALK); done = k > 96; if (done && rng_p(&R, .5f)) feel(1); break;
-    case V_HUG: if (!k) { start(h, A_HUG); start(g, A_HUG); } if (k == 12) { static const char *S[] = {"CAREFUL. CREASES.", "SMELLS OF GLUE.", "THAT'S ENOUGH. ONE MORE."}; caption(2, PICK(S), 3); } done = k > 44; if (done) feel(1); break;
+    case V_WHISPER: if (!k) start(g, A_TALK); if (k == 34) { start(h, A_NOD); static const char *S[] = {"THAT WAS ABOUT YOU.", "THEY SAID YOUR NAME.", "SOMETHING ABOUT SCISSORS.", "THEY KNOW ABOUT THE GLUE."}; caption(2, SAYS(S), 3.2f); } if (k == 50) { h->look = g->look = 0; h->looky = g->looky = 6; h->glance = g->glance = NOW + 2; } if (k == 60) start(h, A_TALK); done = k > 96; if (done && rng_p(&R, .5f)) feel(1); break;
+    case V_HUG: if (!k) { start(h, A_HUG); start(g, A_HUG); } if (k == 12) { static const char *S[] = {"CAREFUL. I CREASE.", "YOU SMELL OF GLUE. IT'S NICE.", "THAT'S ENOUGH. ONE MORE."}; caption(2, SAYS(S), 3); } done = k > 44; if (done) feel(1); break;
     default: done = 1; }
     if (done) { v.what = V_NONE; v.next = NOW + rng_f(&R, 4, 10); }
 }
@@ -302,18 +315,18 @@ void alive_table(Page *pg, int live, const char *big, const char *small) {
 /* ---- coming and going ---- */
 static void greet(Actor *a) {
     Life *l = &a->life; int64_t now = time(0), gap = l->last ? now - l->last : 0; a->life.outings++; if (!l->first) l->first = now; int days = (int)(gap / 86400); char b[100];
-    static const char *FIRST_[] = {"SO THIS IS OUTSIDE.", "THE POSTER WAS WARMER.", "HAS LEGS. REMARKABLE.", "WHERE DO I STAND?"}, *SOON[] = {"BACK ALREADY?", "YOU FORGOT SOMETHING?", "WAS JUST ABOUT TO SIT DOWN.", "AH. PART TWO."}, *DAY[] = {"OH. IT'S YOU.", "GOOD. SOMEBODY.", "HASN'T MOVED. HONESTLY.", "WAS EXPECTING THE OTHER ONE."}, *FOND[] = {"HOPED IT WAS YOU.", "SAVED YOU A SEAT.", "THERE YOU ARE."}, *COOL[] = {"YOU. AGAIN.", "KEEP THE FINGER TO YOURSELF.", "WE HAVE A HISTORY."};
-    if (l->outings == 1) { caption(0, PICK(FIRST_), 4); return; }
+    static const char *FIRST_[] = {"SO THIS IS OUTSIDE.", "IT WAS WARMER IN THE POSTER.", "OH. I CAN MOVE.", "WHERE SHOULD I STAND?"}, *SOON[] = {"BACK ALREADY?", "DID YOU FORGET SOMETHING?", "I WAS JUST ABOUT TO SIT DOWN.", "AH. PART TWO."}, *DAY[] = {"OH. IT'S YOU.", "GOOD. SOMEBODY.", "I HAVEN'T MOVED. HONESTLY.", "DID ANYTHING HAPPEN OUT THERE?"}, *FOND[] = {"I HOPED IT WAS YOU.", "I SAVED YOU A SEAT.", "THERE YOU ARE."}, *COOL[] = {"YOU. AGAIN.", "KEEP THE FINGER TO YOURSELF.", "WE HAVE A HISTORY."};
+    if (l->outings == 1) { caption(0, SAYS(FIRST_), 4); return; }
     if (gap < 0 || days > 3000) { caption(0, "WHAT YEAR IS IT?", 3.5f); return; }                                /* the Brick's clock was wrong, then or now */
     if (days >= 3) { static const char *LONG[] = {"%d DAYS. NOBODY COUNTED.", "DAY %d. STILL PAPER.", "IT'S BEEN %d DAYS. NICE HAIR."}; snprintf(b, sizeof b, PICK(LONG), days); caption(0, b, 5); if (days >= 5 && l->fond < 8) start(a, A_SULK); return; }
     if (l->outings % 10 == 0) { snprintf(b, sizeof b, "OUTING NO. %d.", l->outings); caption(0, b, 4); return; }
-    if (l->last_meal && rng_p(&R, .22f)) { caption(0, "STILL THINKING ABOUT THAT MEAL.", 4); return; }
-    caption(0, l->fond > 5 && rng_p(&R, .6f) ? PICK(FOND) : l->fond < -4 && rng_p(&R, .6f) ? PICK(COOL) : gap < 7200 ? PICK(SOON) : PICK(DAY), 4);
+    if (l->last_meal && rng_p(&R, .22f)) { static const char *ATE[7] = {"STILL THINKING ABOUT THAT DARK ONE.", "THAT BRIGHT ONE KEPT ME UP.", "STILL WARM FROM THAT LAST MEAL.", "THAT COLD ONE SAT IN MY FEET.", "FOUND ANOTHER CORNER OF THAT MEAL.", "ANYTHING WITH MORE FLAVOR TODAY?", "NO MORE LEFTOVERS, PLEASE."}; caption(0, ATE[CL(l->last_meal - 1, 0, 6)], 4); return; }
+    caption(0, l->fond > 5 && rng_p(&R, .6f) ? SAYS(FOND) : l->fond < -4 && rng_p(&R, .6f) ? SAYS(COOL) : gap < 7200 ? SAYS(SOON) : SAYS(DAY), 4);
 }
 static void stop_dance(int tired) {
     Actor *a = &A[0]; if (!a->dance) return; a->dance = 0; A[1].dance = 0; song_bend(1); song_tape(0, TAPE_IDLE); song_tape(1, TAPE_IDLE); if (v.what == V_DUET) v.what = V_NONE, feel(1);
-    if (a->danced > 10) { a->life.dances++; a->life.fond = MIN(20, a->life.fond + 1); if (a->life.dances % 3 == 0 && a->life.learned < 5) { a->life.learned++; a->fresh = 1; caption(0, "LEARNED A NEW STEP.", 3.5f); return; } if (a->life.dances % 10 == 0) { char b[60]; snprintf(b, sizeof b, "%d DANCES. WHO'S COUNTING?", a->life.dances); caption(0, b, 3.5f); return; } a->fresh = 0; }
-    static const char *END[] = {"THANK YOU. THAT'S PLENTY.", "KNEES. OH.", "THERE WAS MORE.", "AND THAT WAS THAT."}, *TI[] = {"NEEDS TO SIT DOWN.", "ALL OUT OF DANCE."}; caption(0, tired ? PICK(TI) : PICK(END), 3); start(a, tired ? A_FALL : A_BOW);
+    if (a->danced > 10) { a->life.dances++; a->life.fond = MIN(20, a->life.fond + 1); if (a->life.dances % 3 == 0 && a->life.learned < 5) { a->life.learned++; a->fresh = 1; caption(0, "I LEARNED A NEW STEP.", 3.5f); return; } if (a->life.dances % 10 == 0) { char b[60]; snprintf(b, sizeof b, "%d DANCES. WHO'S COUNTING?", a->life.dances); caption(0, b, 3.5f); return; } a->fresh = 0; }
+    static const char *END[] = {"THANK YOU. THAT'S PLENTY.", "OH. MY KNEES.", "THERE WAS A SECOND VERSE.", "AND THAT WAS THAT."}, *TI[] = {"I NEED TO SIT DOWN.", "I'M ALL OUT OF DANCE."}; caption(0, tired ? SAYS(TI) : SAYS(END), 3); start(a, tired ? A_FALL : A_BOW);
 }
 static void start_dance(void) {
     Actor *a = &A[0]; a->dance = 1; a->beat0 = -1; a->danced = 0; a->act = A_NONE; a->luck = rng_u(&R); song_tape(0, TAPE_DANCE); char n[60]; dance_name(n, sizeof n, a->h + a->life.learned * 77); caption(A[1].on ? 2 : 0, n, 3.5f);
@@ -323,29 +336,30 @@ int alive_run(Page *pg, const Figure *f, const Photo *ph, int id) {
     pthread_mutex_lock(&mu); nline = 0; pthread_mutex_unlock(&mu); parked = 0; rng_seed(&R, (uint64_t)time(0) * 2654435761u ^ (uint64_t)id << 40 ^ (uint32_t)T_); Actor *a = &A[0]; int out = 0, leaving = 0; float saved = NOW, still = 0; static float speed; speed = 1;
     memset(&v, 0, sizeof v); clear_meal(); scrap_free(&cap); memset(poked, 0, sizeof poked); gone(); if (!cast(a, 0, f, ph, id) || !make_set(f)) { nlog("  no memory for the stage"); puppet_free(&a->p); a->on = 0; return 0; }
     if (!zed.px) scrap_make(&zed, draw_zed, 0, 60, 80, 150, 180);
-    a->x = a->to = 512; start(a, A_ARRIVE); Tune t; tune_of(a, &t, 0); song_enter(0, &t); song_bend(1); int greeted = 0; float fed_until = 0; still = NOW; nlog("  %s: %d layers, %d outings, %d dances, fond %+d", a->name, a->p.n, a->life.outings, a->life.dances, a->life.fond);
+    a->x = a->to = 512; start(a, A_ARRIVE); Tune t; tune_of(a, &t, 0); song_enter(0, &t); song_bend(1); int greeted = 0; float fed_until = 0, chat = NOW + 22; still = NOW; nlog("  %s: %d layers, %d outings, %d dances, fond %+d", a->name, a->p.n, a->life.outings, a->life.dances, a->life.fond);
     while (!out && !leaving) {
-        int w = pressed(a->act == A_ARRIVE ? DO_LEAVE : 0); if (w) { still = NOW; if (a->asleep && w != DO_LEAVE) { a->asleep = 0; song_tape(0, TAPE_IDLE); start(a, A_WAKE); static const char *UP[] = {"WASN'T ASLEEP.", "RESTING THE EYES.", "WHO WON?"}; caption(0, PICK(UP), 3); if (w == DO_POKE) w = 0; } }
+        int w = pressed(a->act == A_ARRIVE ? DO_LEAVE : 0); if (w) { still = NOW; if (a->asleep && w != DO_LEAVE) { a->asleep = 0; song_tape(0, TAPE_IDLE); start(a, A_WAKE); static const char *UP[] = {"I WASN'T ASLEEP.", "JUST RESTING MY EYES.", "WHO WON?", "IS IT MORNING?"}; caption(0, SAYS(UP), 3); if (w == DO_POKE) w = 0; } }
         switch (w) {
         case DO_POKE: poke(); break;
         case DO_DANCE: if (a->dance) stop_dance(0); else if (!meal.on && a->act != A_ARRIVE) start_dance(); break;
         case DO_VISITOR: if (meal.on || a->act == A_ARRIVE) break; stop_dance(0); caption(2, "KNOCK KNOCK.", 2); for (int i = 0; i < 4 && !out; i++) { T_ += 3; pose(a); compose(pg); if (i < 3) ev(S_THUD, 0); out = put(pg, 3); } if (!out) invite(); break;
-        case DO_GOODBYE: if (A[1].on) { static const char *BYE[] = {"RIGHT. YES. GOODBYE.", "WAS JUST LEAVING.", "TELL THEM I WAS TALLER."}; stop_dance(0); send_off(PICK(BYE)); } break;
+        case DO_GOODBYE: if (A[1].on) { static const char *BYE[] = {"RIGHT. YES. GOODBYE.", "I WAS JUST LEAVING.", "THANKS FOR HAVING ME."}; stop_dance(0); send_off(SAYS(BYE)); } break;
         case DO_FASTER: case DO_SLOWER: if (a->dance) { speed = CL(speed * (w == DO_FASTER ? 1.0595f * 1.0595f : 1 / (1.0595f * 1.0595f)), .5f, 1.6f); song_bend(speed); } break;
         case DO_HUNGRY: {       /* somebody has gone to get the camera */
             if (meal.on || a->act == A_ARRIVE) { parked = -1; break; } stop_dance(0); parked = 1; int g = 0; while (!g && !out) { out = hold(); T_++; g = pressed(0); if (g != DO_FOOD && g != DO_LEFTOVERS && g != DO_NOFOOD && g != DO_LEAVE) g = 0; } parked = 0; still = NOW; if (out) break; if (g == DO_LEAVE) { leaving = 1; break; }
-            if (g == DO_NOFOOD) { caption(0, "NOT HUNGRY ANYWAY.", 3); break; } static Photo m; memset(&m, 0, sizeof m); int ok = g == DO_FOOD ? stage_meal(&m) : photo_make(&m, ph->rgb, ph->w, ph->h); if (ok) serve(&m, g == DO_LEFTOVERS); photo_free(&m); fed_until = NOW + 240; break; }
+            if (g == DO_NOFOOD) { caption(0, "WASN'T HUNGRY ANYWAY.", 3); break; } static Photo m; memset(&m, 0, sizeof m); int ok = g == DO_FOOD ? stage_meal(&m) : photo_make(&m, ph->rgb, ph->w, ph->h); if (ok) serve(&m, g == DO_LEFTOVERS); photo_free(&m); fed_until = NOW + 240; break; }
         case DO_LEAVE: leaving = 1; break; }
         if (out || leaving) break;
-        if (a->mood != a->own && NOW > fed_until && !a->dance && !meal.on) { a->mood = a->own; tune_of(a, &t, 0); song_enter(0, &t); caption(0, "FEELING MORE LIKE ONESELF.", 3); }
+        if (a->mood != a->own && NOW > fed_until && !a->dance && !meal.on) { a->mood = a->own; tune_of(a, &t, 0); song_enter(0, &t); caption(0, "THAT MEAL HAS WORN OFF.", 3); }
         if (!greeted && !a->act) { greeted = 1; greet(a); a->next = NOW + 5; }
         if (a->dance && a->danced > 240) stop_dance(1);
         if (!a->asleep && !A[1].on && !a->dance && !meal.on && !a->act && NOW - still > 100) { a->asleep = 1; song_tape(0, TAPE_SLEEP); nlog("  asleep"); }
         if (!a->asleep) clockwork(a); if (A[1].on) clockwork(&A[1]); scene();
+        if (greeted && !a->asleep && !cap.px && !a->act && !a->dance && !meal.on && !v.what && NOW > chat) { chat = NOW + rng_f(&R, 28, 60); if (NOW - cap_end > 7) speak(A[1].on && A[1].act != A_EXIT && !A[1].act && rng_p(&R, .5f) ? 1 : 0, 0, 4); }
         /* standing still is done at six poses a second, sleeping at three: easier on the eye, and on the battery */
         int busy = a->dance || a->act || meal.on || A[1].on || a->x != a->to || cap_age == 1 || (cap.px && cap_age < 2); int each = busy ? 1 : a->asleep ? 4 : 2; if (T_ % each == 0) { pose(a); if (A[1].on) pose(&A[1]); compose(pg); out = put(pg, 1); } else out = hold();
         T_++; if (NOW - saved > 60) { saved = NOW; a->life.last = time(0); life_save(&a->life); if (A[1].on) life_save(&A[1].life); }
-        if (T_ > 1 << 22) { T_ -= 1 << 22; still = saved = cap_end = a->next = a->wink = a->glance = A[1].next = A[1].wink = A[1].glance = v.next = v.leave = fed_until = NOW; memset(poked, 0, sizeof poked); } }
+        if (T_ > 1 << 22) { T_ -= 1 << 22; still = saved = cap_end = a->next = a->wink = a->glance = A[1].next = A[1].wink = A[1].glance = v.next = v.leave = fed_until = chat = NOW; memset(poked, 0, sizeof poked); } }
     song_leave(0); song_leave(1); song_bend(1); a->life.last = time(0); life_save(&a->life); if (A[1].on) { A[1].life.last = time(0); life_save(&A[1].life); }
     if (leaving && !out) { ev(S_WHOOSH, 0); a->act = A_NONE; a->dance = 0; scrap_free(&cap); for (int i = 0; i < 4 && !out; i++) { for (int s = 0; s < 2; s++) if (A[s].on) { pose(&A[s]); A[s].q.sy *= 1 - i * .3f; } compose(pg); if (i == 3) ev(S_SLAP, 0); out = put(pg, i == 3 ? 3 : 1); T_++; } }
     clear_meal(); scrap_free(&cap); gone(); puppet_free(&a->p); a->on = 0; parked = 0; return 1;

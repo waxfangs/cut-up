@@ -47,6 +47,18 @@ Buttons go through `alive_press`; main.c never draws the stage. For dinner the w
 To add a trick: a new A_ name, a case in `act`, and put it in IDLE, BY or a scene. Stay under `p->lim[...]` for heads and legs, or they come loose.
 `keep_norns` and the NORN box are still in every file, unused.
 
+## Done: CUT OUT (0.5)
+Y on a poster. A sheet for Cricut's Print Then Cut: CUT/0003-name.png (puppet) and CUT/0003-name-stickers.png. 300 dpi, see-through, trimmed.
+| File | What it does |
+|---|---|
+| cutout.c, cutout.h | `sheet_plan` (shapes with a 2.4 mm white border, tabs and 4.2 mm holes, then packing into 6.75 x 9.25 in), `sheet_print`, `cutout_run` (the screen; runs on the stage's worker, JOB_CUT) |
+| png.c, png.h | a small PNG writer. Written as .new, then renamed. The note for the page is a tEXt |
+| send.c, qr.c | the page with the sheets, from FOSSIL. Only on while the screen is open, behind five letters |
+
+`press_grain` in press.c makes the dots coarser or finer; 1 is what the app always had, and anything but the sheets must leave it at 1.
+Words (0.5): words.c `FIT` keeps the poster line's parts in one drawer; `they_say` gives stage remarks from name, mood and numbers; alive.c `words` never repeats the last 24.
+`make cutsheet`, then `cutsheet photo.raw outdir 0 30 [stickers]` prints sheets. What to check: pieces = islands, holes = 2 x (pieces - 1), nothing thinner than 2.7 mm.
+
 ## Testing without the hardware
 `sh tools/mk.sh` builds the tools into /tmp. `tools/raws.py` makes test photos (fixed paths, change them). `sheet.py` prints a wall, `norns.py` the same people on the norns,
 `many_a` builds thousands with memory checks, `film` draws the thinking. WORST=1 shows the rejects, RAWDICE=1 skips the auditions.
@@ -58,6 +70,7 @@ memory checks on every push. On other branches than main the zip appears on the 
 `make alivefilm people-maker`: the stage alone as film and sound, with buttons from a list (test/alivefilm.c). FAST=1 with memory checks and a long random list is the best way to shake it.
 
 ## Where it stands
+0.5: CUT OUT and better words. 160 puppet sheets and 64 sticker sheets checked, buttons mashed on the CUT screen with memory and thread checks. Never yet cut on a real Cricut.
 0.4: the stage. See above. A pose costs about 2 to 3 ms on a desktop, music under 1 % of one core.
 0.3, after the owner's first go on the real Brick: showing all 40 auditions was too much and lagged. Still 40 are tried, unseen; three step forward
 (the winner and the two best who look different, `finalists` in stage.c). The printed photo is now drawn once and copied (`backdrop` in show.c).

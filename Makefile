@@ -11,7 +11,7 @@ SDLCFG ?= sdl2-config
 SDLINC ?= $(shell $(SDLCFG) --cflags)
 SDLLIB ?= $(shell $(SDLCFG) --libs)
 ENGINE  = photo.c find.c face.c figure.c words.c press.c judge.c show.c
-OWN     = main.c stage.c scenes.c alive.c puppet.c song.c life.c keep.c sound.c input.c log.c $(ENGINE)
+OWN     = main.c stage.c scenes.c alive.c puppet.c song.c life.c cutout.c png.c qr.c send.c keep.c sound.c input.c log.c $(ENGINE)
 HDR     = $(wildcard *.h)
 
 cutup: $(OWN) cam.c video.c $(HDR)
@@ -38,10 +38,14 @@ alivefilm: test/alivefilm.c $(STAGE) $(ENGINE) $(HDR)
 people-maker: test/people.c scenes.c keep.c log.c $(ENGINE) $(HDR)
 > $(CC) $(CFLAGS) $(TESTFLAGS) -I. -o $@ test/people.c scenes.c keep.c log.c $(ENGINE) -lm
 
+# cutting sheets alone, for test/cutcheck.py to look through
+cutsheet: test/cutsheet.c cutout.c png.c qr.c send.c $(STAGE) $(ENGINE) $(HDR)
+> $(CC) $(CFLAGS) $(TESTFLAGS) -I. -o $@ test/cutsheet.c cutout.c png.c qr.c send.c $(STAGE) $(ENGINE) -lpthread -lm
+
 camtest: test/camtest.c test/fakecam.h test/fakecam_ctl.h cam.c video.c log.c $(HDR)
 > $(CC) $(CFLAGS) -DCAM_FAKE -I. -I$(FF)/include -o $@ test/camtest.c cam.c video.c log.c $(FFLIBS) -lpthread -lm
 
 clean:
-> rm -rf cutup dist pretend camtest keeptest alivefilm people-maker
+> rm -rf cutup dist pretend camtest keeptest alivefilm people-maker cutsheet
 
 .PHONY: trimui clean

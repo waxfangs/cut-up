@@ -6,6 +6,7 @@
  *   WALL     everyone you kept
  *   VIEW     one of them again
  *   ALIVE    off the poster and onto the stage: alive.c does it all, this only passes on the buttons
+ *   CUT      somebody as a paper puppet for a Cricut: cutout.c does it all
  *   FEED     the camera again, with somebody hungry looking over the edge
  */
 #include <SDL.h>
@@ -25,12 +26,12 @@
 #include "life.h"
 #include "log.h"
 
-#define VERSION "0.4.1"
+#define VERSION "0.5"
 #define CW 960
 #define CH 720
 #define RATE 44100
 
-enum { FINDER, STORY, MEET, WALL, VIEW, ALIVE, FEED };
+enum { FINDER, STORY, MEET, WALL, VIEW, ALIVE, FEED, CUT };
 static int mode = FINDER, goal;             /* goal: what we're waiting for from the stage */
 static volatile sig_atomic_t stop;
 static double T, leave_at = -100, sure_at = -100, met_at = -100;
@@ -127,6 +128,7 @@ static void wall(void) {
     if (changed || tick / 2 != last_tick) { last_tick = tick / 2; memcpy(page.px, bare.px, SW * SH * 3); wall_mark(&page, sel % PER, last_tick); dirty = 1; }
 }
 static void wake_up(int id) { view_id = id; hungry = 0; mode = ALIVE; goal = JOB_ALIVE; stage_job(JOB_ALIVE, id); }
+static void cut_one(int id) { view_id = id; mode = CUT; goal = JOB_CUT; stage_job(JOB_CUT, id); }
 static void open_one(int id) { view_id = id; mode = VIEW; goal = JOB_VIEW; stage_job(JOB_VIEW, id); }
 
 /* ---- buttons ---- */
@@ -154,6 +156,7 @@ static void buttons(void) {
         else if (p[B_A] && have_live) { taking = 1; taking_at = T; sound_play(S_CLICK, 0); finder_hold(&page); dirty = 1; }
         else if (p[B_A]) { mode = ALIVE; alive_press(DO_LEFTOVERS); }
     }
+    else if (mode == CUT) { if (p[B_B]) alive_press(DO_LEAVE); else if (p[B_LEFT] || p[B_RIGHT]) alive_press(DO_FLIP); }
     else if (stage_busy()) return;
     else if (mode == MEET) {
         if (T - met_at < .4) return;            /* a press meant for the picture before must not send anybody away */
@@ -177,15 +180,17 @@ static void buttons(void) {
         else if (sure && p[B_B]) { sure_at = -100; open_one(view_id); }
         else if (p[B_B]) { sound_play(S_SNIP, 0); to_wall(at); }
         else if (p[B_A] && !sure) wake_up(view_id);
+        else if (p[B_Y] && !sure) cut_one(view_id);
         else if (go && keep_who(at + go)) { sure_at = -100; open_one(keep_who(at + go)->id); }
     }
 }
 /* the stage has finished something: what now? */
 static void next(void) {
-    if (mode != STORY && mode != VIEW && mode != ALIVE) return;
+    if (mode != STORY && mode != VIEW && mode != ALIVE && mode != CUT) return;
     if (!goal || stage_busy()) return;
     int s = stage_said(), g = goal; goal = 0; if (stage_picture(page.px)) dirty = 1;
     if (s == SAY_MEET || s == SAY_NOTKEPT) { mode = MEET; met_at = T; for (int b = 0; b < B_COUNT; b++) while (in_pressed(b)) ; }     /* presses from before they were introduced don't count */
+    else if (g == JOB_CUT && s != SAY_CANTREAD) open_one(view_id);
     else if (s == SAY_KEPT) wake_up(stage_kept());       /* straight onto the stage */
     else if (s == SAY_BACK || (g == JOB_ALIVE && s == SAY_FAILED)) to_wall(keep_place(view_id));
     else if (s == SAY_GONE && view_id && g == JOB_LETGO && keep_place(view_id) < 0) { view_id = 0; to_wall(sel); }
@@ -227,7 +232,7 @@ int main(void) {
         pretend_buttons();
 #endif
         cam_want(mode == FINDER || mode == FEED, 0); speaker(); buttons();
-        if (mode == FINDER) finder(); else if (mode == FEED) dinner(); else if (mode == WALL) wall(); else { next(); if ((mode == STORY || mode == MEET || mode == VIEW || mode == ALIVE) && stage_picture(page.px)) dirty = 1; }
+        if (mode == FINDER) finder(); else if (mode == FEED) dinner(); else if (mode == WALL) wall(); else { next(); if ((mode == STORY || mode == MEET || mode == VIEW || mode == ALIVE || mode == CUT) && stage_picture(page.px)) dirty = 1; }
         if (mode == VIEW && !goal && sure_at > 0 && T - sure_at > 5 && !stage_busy()) { sure_at = -100; open_one(view_id); }
         int ov = T - leave_at < 3; if (ov != overlay) overlay = ov, dirty = 1;
         if (dirty || T - shown > 1) {       /* only when something changed: keeps the Brick cool */

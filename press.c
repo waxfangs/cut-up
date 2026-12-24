@@ -9,6 +9,7 @@
 #define CL(x,a,b) MIN(MAX(x,a),b)
 const uint8_t INK[C_N][3] = {{0xec,0xe8,0xde}, {0x1c,0x1a,0x20}, {0xe2,0x45,0x2a}, {0xe9,0xa6,0x2f}, {0xa9,0xc4,0xc6}, {0x2f,0x4f,0x8f}};
 
+float press_grain = 1;      /* bigger dots for real paper, where there are 300 to the inch */
 /* pinholes, like a dry press. One tile, made once */
 static uint8_t worn[256][256]; static int worn_ok;
 static void make_worn(void) {
@@ -45,7 +46,7 @@ static void press_part(Page *pg, const Part *p, const Photo *ph, float ox, float
     if (p->cut < 0) { for (int Y = 0; Y < bh; Y++) for (int X = 0; X < bw; X++) { int a = m[Y * bw + X]; if (a) lay(pg->px + ((size_t)(Y + Y0) * pg->w + X + X0) * 3, INK[p->col], a * worn[(Y + Y0) & 255][(X + X0) & 255] / 255); } free(m); return; }
     /* a piece of photo: paper, a colour that slipped, then black dots */
     int sx = (int)lroundf(p->offx * s), sy = (int)lroundf(p->offy * s); const uint8_t *base = INK[p->edge == C_NONE ? C_PAPER : p->edge]; float is = 1 / s, sc = hypotf(p->m[0], p->m[1]) * is; int mip = 0; while (mip < MIPS - 1 && sc > 1.5f) sc /= 2, mip++;
-    const uint8_t *g = ph->g[mip]; int gw = ph->mw[mip], gh = ph->mh[mip]; float ms = 1.f / (1 << mip), cell = p->screen == S_FINE ? 2.9f : p->screen == S_COARSE ? 4.6f : p->screen == S_LINE ? 3.1f : 3.6f, ca = cosf(p->sang) * (float)M_PI / cell, sa = sinf(p->sang) * (float)M_PI / cell, rg = 1 / (p->hi - p->lo + 1e-3f), hard = p->screen == S_COARSE ? 4.2f : 3.4f;
+    const uint8_t *g = ph->g[mip]; int gw = ph->mw[mip], gh = ph->mh[mip]; float ms = 1.f / (1 << mip), cell = (p->screen == S_FINE ? 2.9f : p->screen == S_COARSE ? 4.6f : p->screen == S_LINE ? 3.1f : 3.6f) * press_grain, ca = cosf(p->sang) * (float)M_PI / cell, sa = sinf(p->sang) * (float)M_PI / cell, rg = 1 / (p->hi - p->lo + 1e-3f), hard = p->screen == S_COARSE ? 4.2f : 3.4f;
     float glut[65]; for (int i = 0; i < 65; i++) glut[i] = powf(i / 64.f, p->gam) * 1.12f - .04f;
     static float sint[1024]; static int sok; if (!sok) { for (int i = 0; i < 1024; i++) sint[i] = sinf(i * 6.2831853f / 1024); sok = 1; }
 #define SN(a) sint[(int)((a) * 162.97466f + 1048576.f) & 1023]

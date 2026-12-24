@@ -23,6 +23,7 @@ typedef struct { float a, b, c, d, e, f; } Aff;             /* x' = a x + c y + 
 void pose_rest(Pose *p, float x, float y);
 int  puppet_make(Puppet *o, const Figure *f, const Photo *ph, float s);     /* 0: no memory. o must be empty or made before */
 void puppet_free(Puppet *o);
+void puppet_groups(const Figure *f, uint8_t *g);             /* which limb every part moves with */
 void puppet_joint(const Puppet *p, const Pose *q, int g, Aff *o);
 void puppet_point(const Puppet *p, const Pose *q, int g, float *x, float *y);       /* where a joint's middle is on the page now */
 /* hats: whose hats to draw on them (0: their own) */

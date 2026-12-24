@@ -5,7 +5,7 @@
 #include "cut.h"
 #define SW 1024
 #define SH 768
-enum { JOB_NONE, JOB_THINK, JOB_KEEP, JOB_LETGO, JOB_VIEW, JOB_ALIVE };
+enum { JOB_NONE, JOB_THINK, JOB_KEEP, JOB_LETGO, JOB_VIEW, JOB_ALIVE, JOB_CUT };
 enum { SAY_NONE, SAY_MEET, SAY_KEPT, SAY_GONE, SAY_NOTKEPT, SAY_VIEW, SAY_CANTREAD, SAY_FAILED, SAY_BACK };     /* how the last job ended */
 int  stage_start(void);
 void stage_photo(const uint8_t *rgba, int w, int h);    /* before JOB_THINK */
@@ -18,7 +18,7 @@ int  stage_picture(uint8_t *px);                        /* 1 and the newest pict
 const char *stage_doing(void);                          /* for the log, if the worst happens */
 int  stage_stop(void);                                  /* 0: it wouldn't stop in time */
 
-/* for scenes.c and alive.c */
+/* for scenes.c, alive.c and cutout.c */
 extern Page clean;                                      /* plain paper */
 int  put(Page *pg, int poses);                          /* show this for so many twelfths of a second. 1: leave */
 int  hold(void);                                        /* a twelfth of a second with nothing new to see. 1: leave */

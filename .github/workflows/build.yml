@@ -37,6 +37,7 @@ jobs:
           cd /tmp/p && export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PICS=/tmp/photos/a.raw,/tmp/photos/b.raw ASAN_OPTIONS=detect_leaks=0
           SCRIPT="$GITHUB_WORKSPACE/test/walk.txt" timeout 400 "$GITHUB_WORKSPACE/pretend"
           ls people | grep -q who
+          ls CUT && ls CUT | grep -q png
       - name: Press random buttons on the stage, with memory checks
         run: |
           make alivefilm people-maker TESTFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined"
