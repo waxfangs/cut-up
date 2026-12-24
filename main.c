@@ -5,6 +5,8 @@
  *   MEET     A keep, B let go
  *   WALL     everyone you kept
  *   VIEW     one of them again
+ *   ALIVE    off the poster and onto the stage: alive.c does it all, this only passes on the buttons
+ *   FEED     the camera again, with somebody hungry looking over the edge
  */
 #include <SDL.h>
 #include <stdio.h>
@@ -19,20 +21,22 @@
 #include "input.h"
 #include "cam.h"
 #include "sound.h"
+#include "alive.h"
+#include "life.h"
 #include "log.h"
 
-#define VERSION "0.3"
+#define VERSION "0.4"
 #define CW 960
 #define CH 720
 #define RATE 44100
 
-enum { FINDER, STORY, MEET, WALL, VIEW };
+enum { FINDER, STORY, MEET, WALL, VIEW, ALIVE, FEED };
 static int mode = FINDER, goal;             /* goal: what we're waiting for from the stage */
 static volatile sig_atomic_t stop;
 static double T, leave_at = -100, sure_at = -100, met_at = -100;
 static Page page, still, out; static uint32_t *argb; static int dirty = 1;
 static uint8_t *best; static int taking, have_live; static double best_sharp, taking_at, last_pic;
-static int sel, view_id, tick; static uint32_t visit;
+static int sel, view_id, tick, hungry; static uint32_t visit;
 
 static void on_signal(int s) { (void)s; stop = 1; }
 /* the worst happened: write down where, so it can be mended */
@@ -88,6 +92,18 @@ static void finder(void) {
     if (taking > 1 && T - taking_at > .45) { taking = 0; nlog("photo for No. %04d", keep_next()); stage_photo(best, CW, CH); mode = STORY; goal = JOB_THINK; stage_job(JOB_THINK, 0); }
     else if (taking == 1 && T - taking_at > 3) taking = 0, visit++;
 }
+/* the same camera, but it's for dinner */
+static void dinner(void) {
+    static int was = -1; static const char *was_small; static uint32_t was_visit; const uint8_t *p; int got = cam_frame(&p); CamInfo c; cam_info(&c);
+    if (got) { have_live = 1; last_pic = T; }
+    if (!c.found || T - last_pic > 4) have_live = 0;
+    const char *big = "", *small = ""; if (!have_live) say_camera(&c, &big, &small);
+    if (was != have_live || was_small != small || was_visit != visit) { was = have_live; was_small = small; was_visit = visit; alive_table(&page, have_live, big, small); dirty = 1; }
+    if (!have_live) { taking = 0; return; }
+    if (got) { finder_live(&page, p, CW, CH); dirty = 1; if (taking) { double s = sharp(p); if (taking == 1 || s > best_sharp) best_sharp = s, memcpy(best, p, CW * CH * 4); taking++; } }
+    if (taking > 1 && T - taking_at > .45) { taking = 0; stage_photo(best, CW, CH); mode = ALIVE; alive_press(DO_FOOD); }
+    else if (taking == 1 && T - taking_at > 3) taking = 0, visit++;
+}
 static void to_finder(void) { mode = FINDER; visit++; have_live = 0; last_pic = T; dirty = 1; taking = 0; }
 
 /* ---- the wall ---- */
@@ -110,6 +126,7 @@ static void wall(void) {
     if (wall_base != sel) { wall_strip(&bare, sel, n); wall_base = sel; changed = 1; }
     if (changed || tick / 2 != last_tick) { last_tick = tick / 2; memcpy(page.px, bare.px, SW * SH * 3); wall_mark(&page, sel % PER, last_tick); dirty = 1; }
 }
+static void wake_up(int id) { view_id = id; hungry = 0; mode = ALIVE; goal = JOB_ALIVE; stage_job(JOB_ALIVE, id); }
 static void open_one(int id) { view_id = id; mode = VIEW; goal = JOB_VIEW; stage_job(JOB_VIEW, id); }
 
 /* ---- buttons ---- */
@@ -121,6 +138,22 @@ static void buttons(void) {
         else if (p[B_A] && !taking) sound_play(S_THUD, 2);      /* no camera, no photo */
         else if (p[B_Y] && !taking) { sound_play(S_SNIP, 0); to_wall(keep_count() - 1); }
     } else if (mode == STORY) { if (p[B_X] && goal == JOB_THINK) stage_hurry(); }
+    else if (mode == ALIVE) {
+        if (hungry) { int s = alive_parked(); if (s) hungry = 0; if (s > 0) { mode = FEED; visit++; have_live = 0; last_pic = T; taking = 0; } return; }
+        if (p[B_B]) { alive_press(DO_LEAVE); return; }
+        if (p[B_X]) { hungry = 1; alive_press(DO_HUNGRY); return; }
+        while (p[B_A]-- > 0) alive_press(DO_POKE);
+        if (p[B_Y]) alive_press(DO_DANCE);
+        if (p[B_RIGHT] || p[B_R1]) alive_press(DO_VISITOR);
+        if (p[B_LEFT] || p[B_L1]) alive_press(DO_GOODBYE);
+        if (p[B_UP]) alive_press(DO_FASTER);
+        if (p[B_DOWN]) alive_press(DO_SLOWER);
+    } else if (mode == FEED) {
+        if (taking) return;
+        if (p[B_B]) { sound_play(S_SNIP, 0); mode = ALIVE; alive_press(DO_NOFOOD); }
+        else if (p[B_A] && have_live) { taking = 1; taking_at = T; sound_play(S_CLICK, 0); finder_hold(&page); dirty = 1; }
+        else if (p[B_A]) { mode = ALIVE; alive_press(DO_LEFTOVERS); }
+    }
     else if (stage_busy()) return;
     else if (mode == MEET) {
         if (T - met_at < .4) return;            /* a press meant for the picture before must not send anybody away */
@@ -143,16 +176,18 @@ static void buttons(void) {
         else if (p[B_X]) { sure_at = T; sound_play(S_BLINK, 0); stage_job(JOB_VIEW, -view_id); }
         else if (sure && p[B_B]) { sure_at = -100; open_one(view_id); }
         else if (p[B_B]) { sound_play(S_SNIP, 0); to_wall(at); }
+        else if (p[B_A] && !sure) wake_up(view_id);
         else if (go && keep_who(at + go)) { sure_at = -100; open_one(keep_who(at + go)->id); }
     }
 }
 /* the stage has finished something: what now? */
 static void next(void) {
-    if (mode != STORY && mode != VIEW) return;
+    if (mode != STORY && mode != VIEW && mode != ALIVE) return;
     if (!goal || stage_busy()) return;
     int s = stage_said(), g = goal; goal = 0; if (stage_picture(page.px)) dirty = 1;
     if (s == SAY_MEET || s == SAY_NOTKEPT) { mode = MEET; met_at = T; for (int b = 0; b < B_COUNT; b++) while (in_pressed(b)) ; }     /* presses from before they were introduced don't count */
-    else if (s == SAY_KEPT) to_wall(keep_place(stage_kept()));
+    else if (s == SAY_KEPT) wake_up(stage_kept());       /* straight onto the stage */
+    else if (s == SAY_BACK || (g == JOB_ALIVE && s == SAY_FAILED)) to_wall(keep_place(view_id));
     else if (s == SAY_GONE && view_id && g == JOB_LETGO && keep_place(view_id) < 0) { view_id = 0; to_wall(sel); }
     else if (s == SAY_VIEW) mode = VIEW;
     else if (s == SAY_CANTREAD) { sound_play(S_THUD, 0); to_wall(keep_place(view_id)); }
@@ -182,7 +217,7 @@ int main(void) {
     int w, h; SDL_GetRendererOutputSize(ren, &w, &h); SDL_Rect to = {0, 0, w, h}; if (w * 3 > h * 4) to.w = h * 4 / 3; else to.h = w * 3 / 4; to.x = (w - to.w) / 2; to.y = (h - to.h) / 2; nlog("video driver %s, screen %d x %d", SDL_GetCurrentVideoDriver(), w, h);
     page = still = out = (Page){SW, SH, 0}; page.px = calloc(SW * SH, 3); still.px = calloc(SW * SH, 3); out.px = calloc(SW * SH, 3); argb = calloc(SW * SH, 4); best = malloc(CW * CH * 4);
     if (!page.px || !still.px || !out.px || !argb || !best || !stage_start()) { nlog("not enough memory to start"); return 1; }
-    in_start(); nlog("on the wall: %d", keep_open("people")); sound_make(RATE); if (!cam_start(CW, CH)) nlog("the camera part couldn't start");
+    in_start(); nlog("on the wall: %d", keep_open("people")); life_open("people"); sound_make(RATE); if (!cam_start(CW, CH)) nlog("the camera part couldn't start");
     double freq = (double)SDL_GetPerformanceFrequency(), t0 = (double)SDL_GetPerformanceCounter() / freq, stat = t0, shown = 0, worst = 0, before = 0; int frames = 0, overlay = 0; visit = (uint32_t)SDL_GetPerformanceCounter(); last_pic = t0;
     while (!stop) {
         T = (double)SDL_GetPerformanceCounter() / freq; tick = (int)((T - t0) * 12); if (before && T - before > worst) worst = T - before;
@@ -191,8 +226,8 @@ int main(void) {
 #ifdef CUTUP_TEST
         pretend_buttons();
 #endif
-        cam_want(mode == FINDER, 0); speaker(); buttons();
-        if (mode == FINDER) finder(); else if (mode == WALL) wall(); else { next(); if ((mode == STORY || mode == MEET || mode == VIEW) && stage_picture(page.px)) dirty = 1; }
+        cam_want(mode == FINDER || mode == FEED, 0); speaker(); buttons();
+        if (mode == FINDER) finder(); else if (mode == FEED) dinner(); else if (mode == WALL) wall(); else { next(); if ((mode == STORY || mode == MEET || mode == VIEW || mode == ALIVE) && stage_picture(page.px)) dirty = 1; }
         if (mode == VIEW && !goal && sure_at > 0 && T - sure_at > 5 && !stage_busy()) { sure_at = -100; open_one(view_id); }
         int ov = T - leave_at < 3; if (ov != overlay) overlay = ov, dirty = 1;
         if (dirty || T - shown > 1) {       /* only when something changed: keeps the Brick cool */

@@ -54,3 +54,8 @@ void name_figure(Figure *f, const Photo *ph, Rng *R) {
     static const float N[NMOOD] = {-.2f,.25f,-.3f,.3f,0,-.1f,0,.05f,.4f,-.05f,-.3f,0,.15f,.1f}, V[NMOOD] = {-.2f,.05f,.4f,.15f,-.15f,-.2f,-.25f,.05f,.45f,-.2f,-.25f,-.1f,-.1f,-.35f}, C[NMOOD] = {0,-.3f,-.05f,.05f,-.2f,.45f,-.2f,.2f,-.45f,0,.15f,.35f,-.3f,.2f}; int m = f->mood;
     f->stat[0] = dig(.25f + .5f * ph->contrast + N[m], R); f->stat[1] = dig(.2f + .4f * ph->grain + .35f * ph->chroma + V[m], R); f->stat[2] = dig(.35f + .6f * ph->order + C[m], R); f->stat[3] = dig(.75f - .6f * ph->light + .02f * f->legs, R);
 }
+/* what they call that thing they do with their legs. The same person, the same dance */
+void dance_name(char *o, int n, uint32_t seed) {
+    static const char *STEP[] = {"SHUFFLE","WALTZ","HOP","TWO-STEP","MAZURKA","LURCH","POLKA","GLIDE","STOMP","TANGO","WOBBLE","SLIDE","JIG","MARCH","FOXTROT"};
+    Rng r, *R = &r; rng_seed(R, seed); switch (rng_i(R, 3)) { case 0: snprintf(o, n, "THE %s %s", PK(HOW), PK(NOUN)); break; case 1: snprintf(o, n, "THE %s %s", PK(NOUN), PK(STEP)); break; default: snprintf(o, n, "THE %s %s", PK(HOW), PK(STEP)); }
+}

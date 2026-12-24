@@ -10,6 +10,7 @@
 #include "stage.h"
 #include "keep.h"
 #include "sound.h"
+#include "alive.h"
 #include "log.h"
 #define MIN(a,b) ((a)<(b)?(a):(b))
 
@@ -40,6 +41,8 @@ int put(Page *p, int poses) {
     for (int i = 0; i < nev; i++) sound_play(evs[i].k, evs[i].p);
     nev = 0; due = now() + poses / 12.; return 0;
 }
+int hold(void) { while (due - now() > 0 && !leave) nap(MIN(due - now(), .04)); due = now() + 1 / 12.; return leave; }
+int stage_meal(Photo *o) { return shot && photo_make(o, shot, shot_w, shot_h); }
 int stage_picture(uint8_t *px) { pthread_mutex_lock(&mu); int f = fresh; if (f) memcpy(px, front.px, SW * SH * 3), fresh = 0; pthread_mutex_unlock(&mu); return f; }
 static void chapter(const char *s) { doing = s; hurry = 0; nlog("  %s", s); }
 #define NEW memcpy(pg.px, clean.px, SW * SH * 3)
@@ -111,6 +114,7 @@ static void work(int j, int id) {
     else if (j == JOB_KEEP) s = keep_them() ? SAY_KEPT : SAY_NOTKEPT;
     else if (j == JOB_LETGO) { chapter("letting go"); int ok = have; if (ok && id) ok = keep_let_go(id); if (ok) scene_gone(&pg, &ph, &cur, cur.seed + (uint32_t)time(0)); have = 0; s = ok ? SAY_GONE : SAY_FAILED; }
     else if (j == JOB_VIEW) { chapter("opening"); int sure = id < 0; if (sure) id = -id; if (!(have && cur_id == id)) { photo_free(&ph); have = keep_load(id, &cur, &ph); cur_id = id; ev(S_SLAP, 0); } if (have) { NEW; scene_view(&pg, &ph, &cur, sure); put(&pg, 1); s = SAY_VIEW; } else { nlog("  %d can't be read", id); s = SAY_CANTREAD; } }
+    else if (j == JOB_ALIVE) { chapter("on the stage"); if (!(have && cur_id == id)) { photo_free(&ph); have = keep_load(id, &cur, &ph); cur_id = id; } s = !have ? SAY_CANTREAD : alive_run(&pg, &cur, &ph, id) ? SAY_BACK : SAY_FAILED; }
     doing = "nothing"; pthread_mutex_lock(&mu); said = s; busy = 0; pthread_mutex_unlock(&mu);
 }
 static void *worker(void *a) {

@@ -1,5 +1,11 @@
 @finder press 4
 @meet press 4
+@alive press 7
+9 press 7
+2 press 6
+@feed press 4
+@alive press 4
+14 press 5
 @wall press 4
 @view press 5
 @wall press 14

@@ -33,9 +33,19 @@ Pass the Sigs of the wall to `cast_one` so that nobody comes twice, and skip nam
 show.c got a few doors at its end (`show_table`, `show_scissors` ...) so the cutting uses the same table. The thinking's pictures are
 byte for byte what they were: check with tools/film before and after touching show.c or press.c.
 
-## Next: the norns
-Everything is already in each file: `keep_norns(id, &who, &small)` reads name, line, mood, the four numbers, and the 64 x 64 picture with
-a limb number for every dot, without opening the photo. Take net.c from Specimen. The owner says Wi-Fi works fine in their other apps.
+## Done: off the poster and onto the stage (0.4)
+The owner dropped the norns idea for this app ("cool for SPECIMEN, doesn't work for this"): the people live here instead, like a tamagotchi
+without the guilt. Nobody gets sick or dies, nothing nags.
+| File | What it does |
+|---|---|
+| puppet.c, puppet.h | a Figure as loose scraps with joints. Printed once (on black and on white, which gives the see-through), then only moved. Eyelids. What's carried goes with the hand |
+| alive.c, alive.h | everything they do. One loop, 12 poses a second, on the stage's worker (JOB_ALIVE): `act` (things with a beginning and an end), `step` (dance steps), `scene` (two people), `serve`/`taste` (dinner), `greet` |
+| song.c, song.h | the music. One tape loop each, composed on a thread of its own from name, mood and numbers; half speed idle, full speed dancing, quarter speed asleep. `song_beat` tells the dance where the tape is. Everybody shares one A |
+| life.c, life.h | what they remember: people/life/0001.life. Never touches the .who files |
+
+Buttons go through `alive_press`; main.c never draws the stage. For dinner the worker waits (`alive_parked`) while main.c shows the camera.
+To add a trick: a new A_ name, a case in `act`, and put it in IDLE, BY or a scene. Stay under `p->lim[...]` for heads and legs, or they come loose.
+`keep_norns` and the NORN box are still in every file, unused.
 
 ## Testing without the hardware
 `sh tools/mk.sh` builds the tools into /tmp. `tools/raws.py` makes test photos (fixed paths, change them). `sheet.py` prints a wall, `norns.py` the same people on the norns,
@@ -45,7 +55,10 @@ The app: `make pretend` (camera made of files, buttons from a list: test/pretend
 card), test/cutfilm.c (the cutting alone). Without SDL's headers: SDLINC=-Itest/sdl SDLLIB="-L... -lSDL2". GitHub runs a walk through the app with
 memory checks on every push. On other branches than main the zip appears on the Releases page as a test build.
 
+`make alivefilm people-maker`: the stage alone as film and sound, with buttons from a list (test/alivefilm.c). FAST=1 with memory checks and a long random list is the best way to shake it.
+
 ## Where it stands
+0.4: the stage. See above. A pose costs about 2 to 3 ms on a desktop, music under 1 % of one core.
 0.3, after the owner's first go on the real Brick: showing all 40 auditions was too much and lagged. Still 40 are tried, unseen; three step forward
 (the winner and the two best who look different, `finalists` in stage.c). The printed photo is now drawn once and copied (`backdrop` in show.c).
 Don't go back to showing them all.

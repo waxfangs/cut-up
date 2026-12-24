@@ -5,8 +5,8 @@
 #include "cut.h"
 #define SW 1024
 #define SH 768
-enum { JOB_NONE, JOB_THINK, JOB_KEEP, JOB_LETGO, JOB_VIEW };
-enum { SAY_NONE, SAY_MEET, SAY_KEPT, SAY_GONE, SAY_NOTKEPT, SAY_VIEW, SAY_CANTREAD, SAY_FAILED };     /* how the last job ended */
+enum { JOB_NONE, JOB_THINK, JOB_KEEP, JOB_LETGO, JOB_VIEW, JOB_ALIVE };
+enum { SAY_NONE, SAY_MEET, SAY_KEPT, SAY_GONE, SAY_NOTKEPT, SAY_VIEW, SAY_CANTREAD, SAY_FAILED, SAY_BACK };     /* how the last job ended */
 int  stage_start(void);
 void stage_photo(const uint8_t *rgba, int w, int h);    /* before JOB_THINK */
 void stage_job(int job, int id);                        /* only when stage_busy() is 0 */
@@ -18,9 +18,11 @@ int  stage_picture(uint8_t *px);                        /* 1 and the newest pict
 const char *stage_doing(void);                          /* for the log, if the worst happens */
 int  stage_stop(void);                                  /* 0: it wouldn't stop in time */
 
-/* for scenes.c */
+/* for scenes.c and alive.c */
 extern Page clean;                                      /* plain paper */
 int  put(Page *pg, int poses);                          /* show this for so many twelfths of a second. 1: leave */
+int  hold(void);                                        /* a twelfth of a second with nothing new to see. 1: leave */
+int  stage_meal(Photo *o);                              /* the newest photo, for somebody hungry (alive.c). photo_free it */
 void ev(int sound, int p);                              /* a sound that goes with the next picture */
 int  hurried(void);
 

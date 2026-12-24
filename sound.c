@@ -5,6 +5,7 @@
 #include <math.h>
 #include "cut.h"
 #include "sound.h"
+#include "song.h"
 #include "log.h"
 
 #define TAU 6.2831853f
@@ -66,11 +67,11 @@ static void *make_all(void *a) {
 }
 void sound_make(int rate) {
     if (made) return;
-    SR = rate; for (int i = 0; i <= 4096; i++) sine[i] = sinf(TAU * i / 4096);
+    SR = rate; song_rate(rate); for (int i = 0; i <= 4096; i++) sine[i] = sinf(TAU * i / 4096);
     static const float MS[3] = {.037f, .061f, .097f}; for (int i = 0; i < 3; i++) tap[i] = (int)(MS[i] * SR); roomn = tap[2] + 1; float *r = calloc((size_t)roomn * 2, sizeof(float)); pthread_mutex_lock(&mu); room = r; pthread_mutex_unlock(&mu);
     going = 1; made = pthread_create(&maker, 0, make_all, 0) == 0; if (!made) nlog("sounds: couldn't be made, going on in silence");
 }
-void sound_stop(void) { if (!made) return; going = 0; pthread_join(maker, 0); made = 0; }
+void sound_stop(void) { song_stop(); if (!made) return; going = 0; pthread_join(maker, 0); made = 0; }
 
 static void add(int id, float t, float g, float pan) {
     const Snd *s = &snd[id]; if (!__atomic_load_n(&s->ready, __ATOMIC_ACQUIRE)) return; int k = -1, old = 0;
@@ -106,6 +107,7 @@ void sound_mix(int16_t *out, int frames) {
         float L[256], Q[256]; int n = frames > 256 ? 256 : frames; memset(L, 0, sizeof L); memset(Q, 0, sizeof Q);
         for (int k = 0; k < VOICES; k++) { if (!v[k].s) continue; int i = 0; if (v[k].wait) { i = v[k].wait < n ? v[k].wait : n; v[k].wait -= i; } const Snd *s = v[k].s; int m = s->n - v[k].at; if (m > n - i) m = n - i; const float *d = s->d + v[k].at; for (int j = 0; j < m; j++) L[i + j] += d[j] * v[k].l, Q[i + j] += d[j] * v[k].r; v[k].at += m; if (v[k].at >= s->n) v[k].s = 0; }
         if (bed_on || bed > .001f) for (int i = 0; i < n; i++) { bed += ((bed_on ? 1.f : 0.f) - bed) * (1.f / (SR * .9f)); double w = 1 + .003 * sn(wow); wow += .45 / SR; lfo += .11 / SR; float x = 0; for (int k = 0; k < 4; k++) { bp[k] += BF[k] * w / SR; if (bp[k] > 1) bp[k] -= 1; x += BA[k] * sn(bp[k]); } hiss = hiss * 1664525u + 1013904223u; hz += ((int32_t)hiss / 2147483648.f - hz) * .5f; x = (x * (.6f + .4f * sn(lfo)) * .085f + hz * .006f) * bed; L[i] += x; Q[i] += x; }
+        song_mix(L, Q, n);
         if (wow > 1) wow -= 1;
         if (lfo > 1) lfo -= 1;
         for (int i = 0; i < n; i++) {

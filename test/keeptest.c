@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <sys/resource.h>
 #include "keep.h"
+#include "life.h"
 #define PW 1024
 #define PH 768
 #define OK(x) do { if (!(x)) { printf("FAILED line %d: %s\n", __LINE__, #x); return 1; } } while (0)
@@ -25,5 +26,7 @@ int main(int c, char **v) {
     f = fopen("people/0002.who", "rb"); static uint8_t d[4 << 20]; size_t n = fread(d, 1, sizeof d, f); fclose(f); srand(4); int bad = 0, good = 0;
     for (int i = 0; i < 400; i++) { static uint8_t e[4 << 20]; memcpy(e, d, n); size_t m = n; int how = i % 4; if (how == 0) m = rand() % n; else if (how == 1) e[rand() % 500] ^= 1 << rand() % 8; else if (how == 2) { size_t at = 8300 + TW * TH * 3 + rand() % 40000; e[at] = rand(); } else for (int j = 0; j < 30; j++) e[(size_t)rand() * 37 % n] = rand(); f = fopen("people/0002.who", "wb"); fwrite(e, 1, m, f); fclose(f); keep_open("people"); keep_tile(2, t2); Who w; static Small s; keep_norns(2, &w, &s); if (keep_load(2, &g, &q)) good++; else bad++; photo_free(&q); }
     printf("400 damaged files: %d refused, %d still fine, no crash\n", bad, good); remove("people/0002.who");
-    OK(keep_open("people") == 2); OK(keep_let_go(3) && keep_count() == 1 && !access("people/let-go/0003.who", F_OK)); OK(keep_open("people") == 1 && keep_next() == 4); printf("all fine\n"); photo_free(&ph); return 0;
+    OK(keep_open("people") == 2); OK(keep_let_go(3) && keep_count() == 1 && !access("people/let-go/0003.who", F_OK)); OK(keep_open("people") == 1 && keep_next() == 4); { life_open("people"); Life l, m; OK(!life_load(5, &l) && l.id == 5 && !l.outings); l.outings = 12; l.fond = -7; l.first = l.last = 1766000000; for (int i = 1; i < 40; i++) life_meet(&l, i, i % 3 - 1); life_meet(&l, 77, 2); OK(life_save(&l) && life_load(5, &m) && !memcmp(&l, &m, sizeof l) && life_feel(&m, 77) == 2); FILE *q = fopen("people/life/0005.life", "rb"); static uint8_t b[4096]; size_t z = fread(b, 1, sizeof b, q); fclose(q);
+        int lost = 0; for (int i = 0; i < 300; i++) { uint8_t e[4096]; memcpy(e, b, z); size_t len = i % 3 ? z : rand() % z; if (i % 3) e[rand() % z] ^= 1 << rand() % 8; q = fopen("people/life/0005.life", "wb"); fwrite(e, 1, len, q); fclose(q); lost += !life_load(5, &m); OK(m.id == 5 && m.outings >= 0 && m.fond >= -20 && m.fond <= 20); } printf("300 damaged memories: %d forgotten, no crash\n", lost); OK(keep_open("people") == 1); }
+    printf("all fine\n"); photo_free(&ph); return 0;
 }

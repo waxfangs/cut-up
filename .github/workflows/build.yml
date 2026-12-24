@@ -37,6 +37,18 @@ jobs:
           cd /tmp/p && export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy PICS=/tmp/photos/a.raw,/tmp/photos/b.raw ASAN_OPTIONS=detect_leaks=0
           SCRIPT="$GITHUB_WORKSPACE/test/walk.txt" timeout 400 "$GITHUB_WORKSPACE/pretend"
           ls people | grep -q who
+      - name: Press random buttons on the stage, with memory checks
+        run: |
+          make alivefilm people-maker TESTFLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined"
+          mkdir -p /tmp/s && cd /tmp/s && "$GITHUB_WORKSPACE/people-maker" people 4 /tmp/photos/a.raw /tmp/photos/b.raw
+          for id in 1 2 3 4; do mkdir -p f$id
+            LIST=$(python3 -c "import random; r = random.Random($id); t = 20; o = []
+          while len(o) < 150:
+              t += r.choice([1, 2, 5, 12, 30, 60]); c = r.choice([1, 1, 1, 2, 2, 3, 4, 5, 9, 10]); o += [t, c]
+              if c == 5: t += r.choice([1, 8]); o += [t, r.choice([6, 7, 8])]
+          print(*o, t + 9, 11)")
+            FAST=1 "$GITHUB_WORKSPACE/alivefilm" f$id people $id /tmp/photos/a.raw "$LIST" | tail -1
+          done
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64

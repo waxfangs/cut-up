@@ -87,6 +87,7 @@ void cast_one(Casting *c, int i, const Photo *ph, const Pieces *ps, uint32_t see
 
 void figure_make(Figure *f, const Photo *ph, const Pieces *ps, uint32_t seed);
 void name_figure(Figure *f, const Photo *ph, Rng *r);
+void dance_name(char *o, int n, uint32_t seed);
 extern const char *PLAN_NAME[]; extern const char *MOOD_NAME[]; extern const char *STAT_NAME[4];
 #define NMOOD 14
 
