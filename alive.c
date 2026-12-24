@@ -64,7 +64,7 @@ static int make_set(const Figure *f) {
 static void strip(void) {       /* the name and the buttons */
     int k = A[0].dance | (A[1].on && A[1].act != A_EXIT) << 1; if (k == strip_for) return; strip_for = k;
     for (int i = 0; i < 3; i++) { Page *p = &set[i]; quad(p, -9, 703, 1033, 703, 1033, 777, -9, 777, C_PAPER);
-        const char *h = k & 2 ? "A  POKE     Y  DANCE     X  FEED     >  ANOTHER     <  GOODBYE     B  WALL" : "A  POKE     Y  DANCE     X  FEED     >  A VISITOR     B  THE WALL"; if (k & 1) h = "A  POKE     Y  ENOUGH     UP / DOWN  THE TAPE     B  THE WALL";
+        const char *h = k & 2 ? "A  POKE    Y  DANCE    X  FEED    RIGHT  NEXT    LEFT  BYE    B  WALL" : "A  POKE     Y  DANCE     X  FEED     RIGHT  VISITOR     B  WALL"; if (k & 1) h = "A  POKE     Y  ENOUGH     UP / DOWN  THE TAPE     B  THE WALL";
         float w = press_text(p, 1, h, 0, 0, 25, -1, 0); press_text(p, 1, h, 1002, 750, 25, C_RED, 2); press_text(p, 0, A[0].name, 18, 755, show_shrink(0, A[0].name, 46, 1002 - w - 48), C_BLACK, 0); }
 }
 
@@ -251,7 +251,7 @@ static int cast(Actor *a, int slot, const Figure *f, const Photo *ph, int id) {
 static void send_off(const char *say) { Actor *g = &A[1]; if (!g->on || g->act == A_EXIT) return; g->dance = 0; g->hat = 0; A[0].hat = 0; g->to = g->x; start(g, A_EXIT); song_leave(1); if (say) caption(1, say, 2.6f); A[0].to = 512; v.what = V_NONE; life_save(&g->life); }
 static void gone(void) { puppet_free(&A[1].p); A[1].on = 0; A[1].act = 0; }
 static int invite(void) {
-    Actor *h = &A[0], *g = &A[1]; int n = keep_count(), pick = 0; if (n < 2 || (n == 2 && keep_place(h->id) < 0)) { static const char *NO[] = {"NOBODY ELSE ON THE WALL YET.", "THE HALLWAY IS EMPTY.", "KNOCKED. HEARD ONLY SELF."}; caption(2, PICK(NO), 3); return 0; }
+    Actor *h = &A[0], *g = &A[1]; int n = keep_count(), pick = 0; if (n < 2 || (n == 2 && keep_place(h->id) < 0)) { static const char *NO[] = {"NOBODY TO INVITE. KEEP ONE MORE.", "NOBODY ELSE ON THE WALL YET."}; caption(2, PICK(NO), 3); return 0; }
     if (g->on) gone(); song_leave(1); h->hat = 0; float best = -99; for (int i = 0; i < n; i++) { const Who *w = keep_who(i); if (!w || w->id == h->id) continue; float s = rng_f(&R, 0, 4) + .35f * life_feel(&h->life, w->id) - (w->id == v.seen ? 6 : 0); if (s > best) best = s, pick = w->id; }
     memset(&guest_ph, 0, sizeof guest_ph); int ok = pick && keep_load(pick, &guest_f, &guest_ph) && cast(g, 1, &guest_f, &guest_ph, pick); photo_free(&guest_ph); v.seen = pick; if (!ok) { nlog("  visitor %d couldn't come", pick); g->on = 0; caption(2, "THE VISITOR COULDN'T BE READ.", 3); return 0; }
     nlog("  %s comes by (they feel %+d)", g->name, life_feel(&h->life, pick)); g->x = 1290; g->to = 752; h->to = 272; h->dance = 0; h->act = A_NONE; h->life.visits++; g->life.outings++; if (!g->life.first) g->life.first = time(0); v.swapped = 0; v.next = NOW + 5; v.leave = NOW + 95 + rng_i(&R, 40);

@@ -15,7 +15,8 @@ BUTTONS
   The wall   arrows choose   L1/R1 a page   A meet again   B camera
              in there: A play   left/right the neighbours   X twice: let go   B back
   The stage  A poke   Y dance, and Y again for enough   X feed   B the wall
-             right: a visitor (again: another one)   left: goodbye to the visitor
+             right on the D-pad: a visitor (again: another one)   left: goodbye to the visitor
+             a visitor is somebody else from your wall, so keep at least two people
              while dancing, up/down: a thumb on the tape, faster and slower
   Anywhere   MENU twice: leave
 

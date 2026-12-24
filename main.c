@@ -25,7 +25,7 @@
 #include "life.h"
 #include "log.h"
 
-#define VERSION "0.4"
+#define VERSION "0.4.1"
 #define CW 960
 #define CH 720
 #define RATE 44100
